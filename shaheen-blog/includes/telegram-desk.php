@@ -801,8 +801,12 @@ function sb_desk_step($m, $in) {
                 $got = '';
                 $bad = array();
                 foreach (array_slice($ru, 0, 2) as $u) {
-                    $it = sb_desk_news_item($u);
-                    if (is_wp_error($it) || mb_strlen((string) $it['text']) < 200) {
+                    $it  = sb_desk_news_item($u);
+                    $min = is_wp_error($it) || empty($it['fb']) ? 200 : 60;   // a Facebook caption can be short
+                    if (is_wp_error($it) || mb_strlen((string) $it['text']) < $min) {
+                        $it = sb_desk_read_fallback($u);   // pages that load by script / block the server: a reader service
+                    }
+                    if (!$it || mb_strlen((string) $it['text']) < $min) {
                         $bad[] = $u;
                         continue;
                     }
@@ -810,7 +814,7 @@ function sb_desk_step($m, $in) {
                 }
                 $rest = trim(preg_replace('#https?://\S+#iu', '', $t));
                 $got  = trim($rest . "\n\n" . $got);
-                if (mb_strlen($got) < 200) {
+                if (mb_strlen($got) < 60) {
                     sb_desk_say($m, "⚠️ I could not read enough text from that link" . ($bad ? ' (the site may block the server or load by script)' : '') . ". Please paste the text itself in one message.");
                     $stay = true;
                 } else {
@@ -971,6 +975,24 @@ function sb_desk_urls($text) {
 }
 
 /** reads one news page into the shape the collector's judge expects, or WP_Error */
+/** second try for a link the server could not read: the public text-reader r.jina.ai (the link itself is public). Returns array(title,text) or null. */
+function sb_desk_read_fallback($url) {
+    $r = wp_remote_get('https://r.jina.ai/' . $url, array('timeout' => 30, 'headers' => array('Accept' => 'text/plain', 'X-Return-Format' => 'text')));
+    if (is_wp_error($r) || 200 !== (int) wp_remote_retrieve_response_code($r)) {
+        return null;
+    }
+    $b = trim((string) wp_remote_retrieve_body($r));
+    if ('' === $b) {
+        return null;
+    }
+    $title = '';
+    if (preg_match('/^Title:\s*(.+)$/m', $b, $mm)) {
+        $title = trim($mm[1]);
+    }
+    $b = preg_replace('/^(Title|URL Source|Published Time|Markdown Content):.*$/m', '', $b);
+    return array('title' => mb_substr(sanitize_text_field($title), 0, 300), 'text' => mb_substr(sanitize_textarea_field(trim($b)), 0, 8000));
+}
+
 function sb_desk_news_item($url) {
     $fb = (bool) preg_match('#facebook\.com|fb\.watch|fb\.me#i', $url);   // public Facebook posts: Facebook's own link-preview robot is let in
     $r = wp_remote_get($url, array('timeout' => 14, 'redirection' => 5, 'limit_response_size' => 600000,
