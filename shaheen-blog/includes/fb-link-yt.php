@@ -194,6 +194,21 @@ function sb_fl_enqueue($link, $n = 0) {
     }
     $id = 'lnk-' . substr(md5(preg_replace('#[?&](fbclid|mibextid|__tn__|__cft__\[0\]|__xts__\[0\])=[^&]*#', '', $r['url'])), 0, 16);
     $q  = sb_share_queue();
+    // an earlier run that uploaded to YouTube but failed on Instagram: run again, keeping what already worked
+    if (isset($q[$id]) && 'done' === $q[$id]['status'] && !empty($q[$id]['steps']['yt']) && 0 === strpos((string) $q[$id]['steps']['yt'], 'ok:') && 0 !== strpos((string) ($q[$id]['steps']['ig'] ?? 'ok:'), 'ok:')) {
+        $keep = array();
+        foreach ((array) $q[$id]['steps'] as $k => $v) {
+            if ('ai' === $k || 0 === strpos((string) $v, 'ok:')) {
+                $keep[$k] = $v;
+            }
+        }
+        $q[$id]['steps']  = $keep;
+        $q[$id]['status'] = 'new';
+        sb_share_queue_save($q);
+        delete_transient('sb_share_lock');
+        wp_schedule_single_event(time() + 5 + 20 * $n, 'sb_share_run', array($id));
+        return array(true, 'আগের ইনস্টাগ্রাম ব্যর্থতার পর আবার লাইনে (ইউটিউবের অংশ আগেই হয়েছে)।');
+    }
     if (isset($q[$id]) && in_array($q[$id]['status'], array('new', 'working', 'done'), true)) {
         return array(false, 'এই ভিডিও আগেই লাইনে দেওয়া হয়েছে (অবস্থা: ' . $q[$id]['status'] . ')।');
     }

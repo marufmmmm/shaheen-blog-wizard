@@ -241,7 +241,7 @@ function sb_share_run($id) {
             $S['ig'] = 'The Instagram ID/token is missing.';
         } else {
             $r = $video ? sb_share_ig_reel($c, $file, $dr['ig'], (string) (sb_share_queue()[$id]['src'] ?? '')) : sb_share_ig_image($c, $e['img'], $dr['ig']);
-            $S['ig'] = is_wp_error($r) ? 'Failed: ' . $r->get_error_message() : 'ok:' . $r;
+            $S['ig'] = is_wp_error($r) ? 'Failed: ' . $r->get_error_message() . ($video && is_file($file) ? ' | file: ' . sb_share_mp4_info($file) : '') : 'ok:' . $r;
         }
         sb_share_set($id, array('steps' => $S));
     }
@@ -578,6 +578,23 @@ function sb_share_ig_image($c, $img, $caption) {
 }
 
 /** Reel. First the resumable upload (the file goes straight to Instagram); if Instagram refuses it, Instagram is given the video's link and fetches it itself. */
+/** short description of an mp4 (brand, where the index 'moov' sits, audio/video tracks) for error messages */
+function sb_share_mp4_info($f) {
+    $sz = filesize($f);
+    $h  = fopen($f, 'rb');
+    if (!$h) {
+        return 'unreadable';
+    }
+    $a = fread($h, 262144);
+    fseek($h, max(0, $sz - 262144));
+    $z = fread($h, 262144);
+    fclose($h);
+    $brand = substr($a, 4, 4) === 'ftyp' ? substr($a, 8, 4) : 'no-ftyp';
+    $hay   = $a . $z;
+    $moov  = false !== strpos($a, 'moov') ? 'moov-front' : (false !== strpos($z, 'moov') ? 'moov-end' : 'moov-?');
+    return $brand . ', ' . $moov . ', ' . (false !== strpos($hay, 'mp4a') ? 'aac' : 'no-aac') . ', ' . (false !== strpos($hay, 'avc1') ? 'h264' : (false !== strpos($hay, 'hvc1') || false !== strpos($hay, 'hev1') ? 'hevc' : (false !== strpos($hay, 'av01') ? 'av1' : 'codec-?'))) . ', ' . (false !== strpos($a, 'moof') || false !== strpos($z, 'moof') ? 'fragmented' : 'plain') . ', ' . round($sz / 1048576, 1) . 'MB';
+}
+
 function sb_share_ig_reel($c, $file, $caption, $src = '') {
     $base = 'https://graph.facebook.com/' . $c['api_ver'] . '/' . rawurlencode($c['ig_id']);
     $why  = '';
