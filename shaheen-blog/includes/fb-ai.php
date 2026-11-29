@@ -497,7 +497,7 @@ add_action('wp_ajax_sb_fbai_mem', function () {
                 $st = (string) ($_POST['s'] ?? '');
                 if (in_array($st, array('ok', 'edit', 'bad'), true)) {
                     $refs[$i]['s'] = $st;
-                } elseif ($changed && in_array($refs[$i]['s'] ?? '', array('auto', 'ok'), true)) {
+                } elseif ($changed && in_array($refs[$i]['s'] ?? '', array('auto', 'ok', 'bad'), true)) {
                     $refs[$i]['s'] = 'edit';
                 }
                 // the answer already posted on Facebook is replaced too
@@ -561,8 +561,9 @@ function sb_page_fbmemory() {
             <?php foreach (array_slice($fl, 0, 20) as $f) { echo '<p style="margin:6px 0;border-bottom:1px solid #eee;padding-bottom:4px"><span class="description">' . esc_html(wp_date('d M H:i', (int) $f['t'])) . ' · ' . esc_html((string) $f['from']) . '</span><br>' . esc_html((string) $f['q']) . '</p>'; } ?>
         </details>
         <?php } ?>
-        <p><b>মোট <?php echo (int) count($rows); ?></b> · ✔ ঠিক <?php echo (int) $cnt['ok']; ?> · ✏ সম্পাদিত <?php echo (int) $cnt['edit']; ?> · ✖ বাতিল <?php echo (int) $cnt['bad']; ?></p>
-        <p><select id="fm2-f"><option value="">সব</option><option value="auto">🤖 অটো (অপরীক্ষিত)</option><option value="ok">✔ ঠিক</option><option value="edit">✏ সম্পাদিত</option><option value="bad">✖ বাতিল</option></select>
+        <p>📥 যাচাই বাকি <b><?php echo (int) ($cnt['auto'] ?? 0); ?></b> · 🧠 মেমোরিতে <b><?php echo (int) ($cnt['ok'] + $cnt['edit']); ?></b> (✔ ঠিক <?php echo (int) $cnt['ok']; ?> · ✏ সংশোধিত <?php echo (int) $cnt['edit']; ?>)</p>
+        <p class="description" style="max-width:720px">নিয়ম সহজ: <b>✔ ঠিক আছে</b> চাপলে উত্তর মেমোরিতে যায়, AI পরে সেভাবে লেখে। ভুল হলে <b>উত্তর বদলে "✏ সংশোধন করে সেভ"</b> চাপুন — মেমোরিতে নতুন উত্তর বসে আর ফেসবুকের কমেন্টও বদলে যায়। যেটা একদম লাগবে না সেটা <b>🗑 মুছুন</b>।</p>
+        <p><select id="fm2-f" style="font-weight:600"><option value="pending">📥 যাচাই বাকি (AI-র দেওয়া উত্তর)</option><option value="mem">🧠 মেমোরি (ঠিক করা উত্তর — AI এগুলো থেকে শেখে)</option><option value="old">🗄 পুরোনো বাতিল</option></select>
             <input type="search" id="fm2-s" placeholder="খুঁজুন…" style="min-width:240px"> <span id="fm2-m" class="description"></span></p>
         <details style="margin-bottom:12px"><summary><b>➕ নতুন প্রশ্ন-উত্তর শেখান</b></summary>
             <div style="max-width:640px;margin-top:6px"><textarea id="fm2-nq" rows="2" style="width:100%" placeholder="প্রশ্ন (যেমন: ভর্তি কবে শুরু?)"></textarea><textarea id="fm2-na" rows="3" style="width:100%;margin-top:4px" placeholder="সঠিক উত্তর"></textarea><button class="button button-primary" id="fm2-add">যোগ করুন</button></div></details>
@@ -574,7 +575,7 @@ function sb_page_fbmemory() {
         function post(x){return fetch(aj,{method:'POST',credentials:'same-origin',body:new URLSearchParams(Object.assign({nonce:nn},x))}).then(function(r){return r.json();});}
         var lab={auto:'🤖 অটো',ok:'✔ ঠিক',edit:'✏ সম্পাদিত',bad:'✖ বাতিল'},col={auto:'#f59e0b',ok:'#16a34a',edit:'#2563eb',bad:'#dc2626'};
         function draw(){var f=$('#fm2-f').value,q=$('#fm2-s').value.trim().toLowerCase(),L=$('#fm2-l');L.textContent='';var n=0;
-            D.forEach(function(r){if(r.dead){return;}if(f&&r.s!==f){return;}if(q&&(r.q+' '+r.a).toLowerCase().indexOf(q)<0){return;}n++;if(n>150){return;}
+            D.forEach(function(r){if(r.dead){return;}if(f==='pending'?r.s!=='auto':f==='mem'?(r.s!=='ok'&&r.s!=='edit'):f==='old'?r.s!=='bad':false){return;}if(q&&(r.q+' '+r.a).toLowerCase().indexOf(q)<0){return;}n++;if(n>150){return;}
                 var c=el('div','border:1px solid #d1d5db;border-left:4px solid '+(col[r.s]||'#999')+';border-radius:6px;padding:8px;margin-bottom:8px;background:#fff');
                 var h=el('div','color:#6b7280;font-size:12px',(r.t?new Date(r.t*1000).toLocaleString():'')+'  ·  '+(lab[r.s]||r.s)+(r.model?'  ·  '+r.model:'')+(r.from?'  ·  '+r.from:'')+'  ');
                 if(r.url){var a=el('a','','পোস্ট ↗');a.href=r.url;a.target='_blank';a.rel='noopener';h.appendChild(a);h.appendChild(document.createTextNode('  '));}
@@ -584,15 +585,17 @@ function sb_page_fbmemory() {
                 if(r.note){c.appendChild(el('div','margin-top:3px;color:#b45309','কারণ: '+r.note));}
                 var ta=el('textarea','width:100%;margin-top:4px');ta.rows=3;ta.value=r.a;c.appendChild(ta);
                 var row=el('div','margin-top:4px');
-                function mk(txt,st){var bt=el('button','',txt);bt.className='button button-small';bt.style.marginRight='4px';bt.onclick=function(){bt.textContent='…';post({action:'sb_fbai_mem',what:'save',id:r.id,a:ta.value,s:st||r.s}).then(function(x){if(x.success){r.a=ta.value;if(st){r.s=st;}else if(r.s==='auto'||r.s==='ok'){if(x.data!=='ok'||r.a!==ta.defaultValue){}}draw();if(x.data!=='ok'){$('#fm2-m').textContent=x.data;}}else{bt.textContent='❌ '+x.data;}});};return bt;}
-                row.appendChild(mk('💾 সংরক্ষণ'));if(r.s!=='ok'){row.appendChild(mk('✔ ঠিক আছে (টিক)','ok'));}if(r.s!=='bad'){row.appendChild(mk('✖ বাতিল করুন','bad'));}
+                function mk(txt,st,ed){var bt=el('button','',txt);bt.className='button button-small'+(st==='ok'?' button-primary':'');bt.style.marginRight='4px';bt.onclick=function(){if(ed&&ta.value.trim()===r.a.trim()){$('#fm2-m').textContent='আগে উপরের ঘরে উত্তরটা বদলান, তারপর চাপুন।';return;}bt.textContent='…';post({action:'sb_fbai_mem',what:'save',id:r.id,a:ta.value,s:st||''}).then(function(x){if(x.success){var ch=ta.value.trim()!==r.a.trim();r.a=ta.value;if(st){r.s=st;}else if(ch&&(r.s==='auto'||r.s==='ok'||r.s==='bad')){r.s='edit';}draw();$('#fm2-m').textContent=(x.data!=='ok'?x.data:'✔ সেভ হয়েছে — মেমোরিতে গেছে');}else{bt.textContent='❌ '+x.data;}});};return bt;}
+                if(r.s==='auto'||r.s==='bad'){row.appendChild(mk('✔ ঠিক আছে','ok'));}
+                row.appendChild(mk(r.s==='auto'||r.s==='bad'?'✏ ভুল — সংশোধন করে সেভ':'✏ সংশোধন করে সেভ','',true));
                 var d=el('button','','🗑 মুছুন');d.className='button button-small';d.onclick=function(){if(d.dataset.s!=='1'){d.dataset.s='1';d.textContent='⚠ নিশ্চিত?';return;}post({action:'sb_fbai_mem',what:'delete',id:r.id}).then(function(x){if(x.success){r.dead=1;draw();}});};row.appendChild(d);
                 c.appendChild(row);L.appendChild(c);});
             if(!n){L.textContent='কিছু নেই।';}$('#fm2-m').textContent=n>150?'প্রথম ১৫০টি দেখানো হচ্ছে — খুঁজে নিন।':'';}
         $('#fm2-f').onchange=draw;$('#fm2-s').oninput=draw;
         $('#fm2-add').onclick=function(){var q=$('#fm2-nq').value.trim(),a=$('#fm2-na').value.trim();post({action:'sb_fbai_mem',what:'add',q:q,a:a}).then(function(x){if(x.success){location.reload();}else{$('#fm2-m').textContent='❌ '+x.data;}});};
         ['fa-c','fa-m'].forEach(function(id){$('#'+id).onchange=function(){post({action:'sb_fbai_auto',c:$('#fa-c').checked?1:0,m:$('#fa-m').checked?1:0}).then(function(x){$('#fa-m2').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};});
-        draw();})();
+        if(!D.some(function(r){return r.s==='auto';})){$('#fm2-f').value='mem';}
+        $('#fm2-f').onchange=draw;draw();})();
     </script>
     <?php
 }
