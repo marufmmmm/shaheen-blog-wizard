@@ -273,10 +273,11 @@ add_action('wp_ajax_sb_fbai_draft', function () {
     $tok  = function_exists('sb_fbin_token') ? sb_fbin_token($pid) : '';
     $post = preg_replace('/[^\w_]/', '', (string) ($_POST['post'] ?? ''));
     $msg  = mb_substr(sanitize_textarea_field(wp_unslash((string) ($_POST['msg'] ?? ''))), 0, 1000);
-    if ('' === $tok || '' === $post) {
+    $chan = 'message' === (string) ($_POST['channel'] ?? '') ? 'message' : 'comment';   // 'message' = preview of a Messenger reply (nothing is sent)
+    if ('' === $tok || ('comment' === $chan && '' === $post)) {
         wp_send_json_error('Missing page or post.');
     }
-    $r = sb_fbai_compose($tok, $post, $msg, 'comment');
+    $r = sb_fbai_compose($tok, 'message' === $chan ? '' : $post, $msg, $chan);
     is_wp_error($r) ? wp_send_json_error($r->get_error_message()) : wp_send_json_success($r);
 });
 
