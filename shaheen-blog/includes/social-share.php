@@ -161,7 +161,19 @@ function sb_share_tmp($id) {
 }
 
 /** One queued post, start to finish. Each step is saved so a time-out resumes from where it stopped. */
+/** removes leftover public copies of videos (made for Instagram) older than 20 minutes */
+function sb_share_tmp_clean() {
+    $ud = wp_upload_dir();
+    $d  = trailingslashit($ud['basedir']) . 'sb-share-tmp';
+    foreach ((array) glob($d . '/v*.mp4') as $f) {
+        if (is_file($f) && filemtime($f) < time() - 1200) {
+            @unlink($f);
+        }
+    }
+}
+
 function sb_share_run($id) {
+    sb_share_tmp_clean();
     $q = sb_share_queue();
     if (!isset($q[$id]) || !in_array($q[$id]['status'], array('new', 'working'), true)) {
         return;
@@ -555,6 +567,9 @@ function sb_share_ig_publish($c, $creation) {
             return new WP_Error('sb_ig', 'Instagram could not process it: ' . (string) ($s['status'] ?? $code));
         }
         sleep(6);
+    }
+    if ('FINISHED' !== $code && '' !== $code) {
+        return new WP_Error('sb_ig', 'Instagram still processing after waiting (status ' . $code . ')');
     }
     $r2 = wp_remote_post($base . '/media_publish', array('timeout' => 60, 'body' => array('creation_id' => $creation, 'access_token' => $c['ig_token'])));
     if (is_wp_error($r2)) {

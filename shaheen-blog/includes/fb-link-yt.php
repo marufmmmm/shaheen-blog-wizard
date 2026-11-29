@@ -195,7 +195,7 @@ function sb_fl_enqueue($link, $n = 0) {
     $id = 'lnk-' . substr(md5(preg_replace('#[?&](fbclid|mibextid|__tn__|__cft__\[0\]|__xts__\[0\])=[^&]*#', '', $r['url'])), 0, 16);
     $q  = sb_share_queue();
     // an earlier run that uploaded to YouTube but failed on Instagram: run again, keeping what already worked
-    if (isset($q[$id]) && 'done' === $q[$id]['status'] && !empty($q[$id]['steps']['yt']) && 0 === strpos((string) $q[$id]['steps']['yt'], 'ok:') && 0 !== strpos((string) ($q[$id]['steps']['ig'] ?? 'ok:'), 'ok:')) {
+    if (isset($q[$id]) && ('done' === $q[$id]['status'] || ('working' === $q[$id]['status'] && (int) ($q[$id]['wt'] ?? 0) < time() - 900)) && !empty($q[$id]['steps']['yt']) && 0 === strpos((string) $q[$id]['steps']['yt'], 'ok:') && 0 !== strpos((string) ($q[$id]['steps']['ig'] ?? 'ok:'), 'ok:')) {
         $keep = array();
         foreach ((array) $q[$id]['steps'] as $k => $v) {
             if ('ai' === $k || 0 === strpos((string) $v, 'ok:')) {
