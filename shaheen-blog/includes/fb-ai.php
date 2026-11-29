@@ -118,6 +118,7 @@ function sb_fbai_post_ctx($c, $tok, $post_id) {
             $ctx['url'] = 'https://www.facebook.com' . $ctx['url'];
         }
         $at = (array) ($p['attachments']['data'][0] ?? array());
+        $ctx['web'] = sb_fbai_link_info($ctx['caption'] . ' ' . (string) ($at['description'] ?? '') . ' ' . (string) ($at['title'] ?? ''));
         if ('' === $ctx['caption']) {
             $ctx['caption'] = trim(trim((string) ($at['title'] ?? '')) . ' ' . trim((string) ($at['description'] ?? '')));
         }
@@ -141,6 +142,45 @@ function sb_fbai_post_ctx($c, $tok, $post_id) {
         update_option('sb_fbai_ctx', array_slice($cache, -300, null, true), false);
     }
     return $ctx;
+}
+
+/** What the links in a post's caption say: pages of shaheen.edu.bd (text) and YouTube videos (title + description). Max 3 links, 1500 characters each. */
+function sb_fbai_link_info($caption) {
+    $out = array();
+    if (!preg_match_all('#https?://[^\s<>"\')]+#iu', (string) $caption, $m)) {
+        return '';
+    }
+    foreach (array_slice(array_unique($m[0]), 0, 6) as $u) {
+        if (count($out) >= 3) {
+            break;
+        }
+        $u = rtrim($u, '.,;)');
+        $host = strtolower((string) wp_parse_url($u, PHP_URL_HOST));
+        $yt = (bool) preg_match('/(^|\.)(youtube\.com|youtu\.be)$/', $host);
+        $sef = (bool) preg_match('/(^|\.)shaheen\.edu\.bd$/', $host);
+        if (!$yt && !$sef) {
+            continue;
+        }
+        $r = wp_remote_get($u, array('timeout' => 20, 'redirection' => 4, 'user-agent' => 'Mozilla/5.0 (compatible; ShaheenBot/1.0)', 'headers' => array('Accept-Language' => 'bn,en;q=0.8')));
+        if (is_wp_error($r) || 200 !== (int) wp_remote_retrieve_response_code($r)) {
+            continue;
+        }
+        $h = (string) wp_remote_retrieve_body($r);
+        if ($yt) {
+            $t = function_exists('sb_fl_meta') ? sb_fl_meta($h, 'og:title') : '';
+            $d = function_exists('sb_fl_meta') ? sb_fl_meta($h, 'og:description') : '';
+            $txt = trim($t . ' — ' . $d, ' —');
+            $lab = 'ইউটিউব ভিডিও';
+        } else {
+            $h   = preg_replace('#<(script|style|noscript|svg|header|footer|nav)[^>]*>.*?</\1>#is', ' ', $h);
+            $txt = trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags($h)));
+            $lab = 'ওয়েবসাইট পেজ';
+        }
+        if ('' !== $txt) {
+            $out[] = $lab . ' (' . $u . '): ' . mb_substr($txt, 0, 1500);
+        }
+    }
+    return implode("\n", $out);
 }
 
 /** One look with Gemini at a video (by id) or a picture (by url). Returns a short Bangla/English summary or ''. */
@@ -283,6 +323,9 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
 
     $u  = "--- পোস্টের ক্যাপশন ---\n" . ('' !== $ctx['caption'] ? mb_substr($ctx['caption'], 0, 1800) : '(ক্যাপশন নেই)') . "\n";
     $u .= "\n--- পোস্টের " . ('video' === $ctx['kind'] ? 'ভিডিওতে' : ('photo' === $ctx['kind'] ? 'ছবিতে' : 'মিডিয়ায়')) . " যা দেখা/শোনা গেছে ---\n" . ('' !== $ctx['media'] ? $ctx['media'] : '(কিছু জানা নেই)') . "\n";
+    if (!empty($ctx['web'])) {
+        $u .= "\n--- পোস্টের লিংক থেকে পাওয়া তথ্য (ওয়েবসাইট/ইউটিউব) ---\n" . $ctx['web'] . "\n";
+    }
     $u .= "\n--- মিলে যাওয়া শাখা ---\n" . ($br ? implode("\n", $br) : '(কমেন্টে নির্দিষ্ট শাখা বোঝা যায়নি)') . "\n";
     if (!$br && function_exists('csa_br_list') && preg_match('/শাখা|branch|আছে|ache|কোথায়|kothay|জেলা|এলাকা|থাকি|থেকে|vorti|ভর্তি|[a-z]{4,}/iu', $msg)) {
         $all = array();
