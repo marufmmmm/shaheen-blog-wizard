@@ -647,16 +647,37 @@ function sb_share_ig_reel($c, $file, $caption, $src = '') {
             $why = 'আপলোড: ' . (is_array($uj) && isset($uj['debug_info']['message']) ? $uj['debug_info']['message'] : ($up['e'] ?: 'HTTP ' . $up['c'])) . ' [HTTP ' . $up['c'] . ', ' . filesize($file) . ' bytes]';
         }
     }
+    // second route: the file is put at a short-lived public address of this site and Instagram downloads it from there (removed right after)
+    $tmpf = '';
+    if (is_file($file) && function_exists('wp_upload_dir')) {
+        $ud = wp_upload_dir();
+        if (empty($ud['error'])) {
+            $dir = trailingslashit($ud['basedir']) . 'sb-share-tmp';
+            wp_mkdir_p($dir);
+            $nm   = 'v' . wp_generate_password(20, false, false) . '.mp4';
+            if (@copy($file, $dir . '/' . $nm)) {
+                $tmpf = $dir . '/' . $nm;
+                $src  = trailingslashit($ud['baseurl']) . 'sb-share-tmp/' . $nm;
+                $why .= ' | body: ' . mb_substr(preg_replace('/\s+/', ' ', (string) ($up['b'] ?? '')), 0, 160);
+            }
+        }
+    }
     if ('' === $src) {
         return new WP_Error('sb_ig', 'Video upload failed: ' . $why);
     }
-    // second route: Instagram downloads the video from the link itself
+    // (route two) Instagram downloads the video from the link itself
     $r = wp_remote_post($base . '/media', array('timeout' => 60, 'body' => array('media_type' => 'REELS', 'video_url' => $src, 'caption' => $caption, 'share_to_feed' => 'true', 'access_token' => $c['ig_token'])));
     $j = is_wp_error($r) ? null : json_decode((string) wp_remote_retrieve_body($r), true);
     if (empty($j['id'])) {
+        if ('' !== $tmpf && is_file($tmpf)) {
+            @unlink($tmpf);
+        }
         return new WP_Error('sb_ig', 'Video upload failed: ' . $why . ' | link method: ' . (is_wp_error($r) ? $r->get_error_message() : (string) ($j['error']['message'] ?? 'কন্টেইনার হয়নি')));
     }
     $pub = sb_share_ig_publish($c, (string) $j['id']);
+    if ('' !== $tmpf && is_file($tmpf)) {
+        @unlink($tmpf);
+    }
     return is_wp_error($pub) ? new WP_Error('sb_ig', 'Video upload failed: ' . $why . ' | link method: ' . $pub->get_error_message()) : $pub;
 }
 
