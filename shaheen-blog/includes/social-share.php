@@ -704,6 +704,21 @@ add_action('wp_ajax_sb_share_cfg', function () {
     if (!current_user_can('manage_options')) {
         wp_send_json_error('অনুমতি নেই।');
     }
+    if (!empty($_POST['igperm'])) {   // what the saved Instagram token can do (no secret is shown)
+        $c = sb_share_cfg();
+        $g = function ($url) {
+            $r = wp_remote_get($url, array('timeout' => 25));
+            return is_wp_error($r) ? $r->get_error_message() : json_decode((string) wp_remote_retrieve_body($r), true);
+        };
+        $t = rawurlencode($c['ig_token']);
+        wp_send_json_success(array(
+            'prefix' => substr($c['ig_token'], 0, 4),
+            'perm'   => $g('https://graph.facebook.com/' . $c['api_ver'] . '/me/permissions?access_token=' . $t),
+            'me'     => $g('https://graph.facebook.com/' . $c['api_ver'] . '/' . rawurlencode($c['ig_id']) . '?fields=username,media_count,account_type&access_token=' . $t),
+            'igme'   => $g('https://graph.instagram.com/me?fields=user_id,username,account_type&access_token=' . $t),
+            'limit'  => $g('https://graph.facebook.com/' . $c['api_ver'] . '/' . rawurlencode($c['ig_id']) . '/content_publishing_limit?fields=config,quota_usage&access_token=' . $t),
+        ));
+    }
     $c   = sb_share_cfg();
     $msg = '';
     if (isset($_POST['set'])) {
