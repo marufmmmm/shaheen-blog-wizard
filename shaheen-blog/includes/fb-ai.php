@@ -513,6 +513,23 @@ add_action('init', 'sb_fbai_auto_schedule');
 add_action('sb_fbai_auto_tick', 'sb_fbai_auto_run');
 
 /** Keep the answer in the memory page (status "auto" = sent by itself, not yet checked by the owner). */
+/** People the AI never answers (the chairman). Default list below; extra names/ids (one per line) in option sb_fbai_ignore. */
+function sb_fbai_ignored($name, $id) {
+    $list = array('Muhammad Masudul Amin Shaheen', 'মুহাম্মদ মাসুদুল আমিন শাহীন', 'মোহাম্মদ মাসুদুল আমিন শাহীন', 'Masudul Amin Shaheen');
+    foreach (preg_split('/\R+/', (string) get_option('sb_fbai_ignore', '')) as $x) {
+        if ('' !== trim($x)) {
+            $list[] = trim($x);
+        }
+    }
+    $n = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name)));
+    foreach ($list as $x) {
+        if (('' !== $id && $x === $id) || ('' !== $n && mb_strtolower(trim($x)) === $n)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** Daily tally for the "what was done each day" table. Keys: rep (replies), like (reactions), skip, msg (Messenger replies), err. */
 function sb_fbai_day($k, $n = 1, $note = '') {
     $d = get_option('sb_fbai_daily', array());
@@ -601,6 +618,9 @@ function sb_fbai_auto_run($force_page = '') {
                             }
                         }
                         $msg = trim((string) ($cm['message'] ?? ''));
+                        if (!$mine && sb_fbai_ignored((string) ($cm['from']['name'] ?? ''), (string) ($cm['from']['id'] ?? ''))) {
+                            $mine = true;   // e.g. the chairman: never answered, never liked
+                        }
                         if ($mine || '' === $msg) {
                             $done[$cid] = time();
                             continue;
