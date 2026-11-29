@@ -592,7 +592,38 @@ function sb_share_mp4_info($f) {
     $brand = substr($a, 4, 4) === 'ftyp' ? substr($a, 8, 4) : 'no-ftyp';
     $hay   = $a . $z;
     $moov  = false !== strpos($a, 'moov') ? 'moov-front' : (false !== strpos($z, 'moov') ? 'moov-end' : 'moov-?');
-    return $brand . ', ' . $moov . ', ' . (false !== strpos($hay, 'mp4a') ? 'aac' : 'no-aac') . ', ' . (false !== strpos($hay, 'avc1') ? 'h264' : (false !== strpos($hay, 'hvc1') || false !== strpos($hay, 'hev1') ? 'hevc' : (false !== strpos($hay, 'av01') ? 'av1' : 'codec-?'))) . ', ' . (false !== strpos($a, 'moof') || false !== strpos($z, 'moof') ? 'fragmented' : 'plain') . ', ' . round($sz / 1048576, 1) . 'MB';
+    $hd = '';
+    $fh = fopen($f, 'rb');
+    $m  = $fh ? fread($fh, 3145728) : '';
+    if ($fh) {
+        fclose($fh);
+    }
+    if (false === strpos($m, 'moov') && '' !== $z) {
+        $m = $z;
+    }
+    if (preg_match('/mvhd(.)/s', $m, $mm, PREG_OFFSET_CAPTURE)) {
+        $p = $mm[0][1] + 4;
+        $v = ord($m[$p]);
+        $u = $v ? unpack('Nts/Nd1/Nd2', substr($m, $p + 4 + 16, 12)) : unpack('Nts/Nd', substr($m, $p + 4 + 8, 8));
+        if (!empty($u['ts'])) {
+            $d  = $v ? ($u['d1'] * 4294967296 + $u['d2']) : $u['d'];
+            $hd .= round($d / $u['ts'], 1) . 's, ';
+        }
+    }
+    $off = 0;
+    while (false !== ($q = strpos($m, 'tkhd', $off))) {
+        $off = $q + 4;
+        $bs  = unpack('N', substr($m, $q - 4, 4))[1];
+        if ($bs > 60 && $bs < 200) {
+            $w = unpack('N', substr($m, $q - 4 + $bs - 8, 4))[1] >> 16;
+            $h = unpack('N', substr($m, $q - 4 + $bs - 4, 4))[1] >> 16;
+            if ($w > 0 && $h > 0) {
+                $hd .= $w . 'x' . $h . ', ';
+                break;
+            }
+        }
+    }
+    return $hd . $brand . ', ' . $moov . ', ' . (false !== strpos($hay, 'mp4a') ? 'aac' : 'no-aac') . ', ' . (false !== strpos($hay, 'avc1') ? 'h264' : (false !== strpos($hay, 'hvc1') || false !== strpos($hay, 'hev1') ? 'hevc' : (false !== strpos($hay, 'av01') ? 'av1' : 'codec-?'))) . ', ' . (false !== strpos($a, 'moof') || false !== strpos($z, 'moof') ? 'fragmented' : 'plain') . ', ' . round($sz / 1048576, 1) . 'MB';
 }
 
 function sb_share_ig_reel($c, $file, $caption, $src = '') {
