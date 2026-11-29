@@ -301,7 +301,8 @@ function sb_desk_ask($m, $s) {
                     array(sb_desk_btn('🎬 Video/Facebook post', 'a:embed'), sb_desk_btn('📣 Promo card', 'a:promo')),
                     array(sb_desk_btn('🔤 English title', 'a:entitle'), sb_desk_btn('🔗 Slug (link)', 'a:slug')),
                     array(sb_desk_btn('🖼️ Change picture', 'a:img'), sb_desk_btn('🎨 New AI picture', 'a:aiimg')),
-                    array(sb_desk_btn('🏷️ Picture alt text', 'a:alt'), $st[0]),
+                    array(sb_desk_btn('🏷️ Picture alt text', 'a:alt'), sb_desk_btn('➕ Add picture inside article', 'a:img2')),
+                    array($st[0]),
                     array(sb_desk_btn('✍️ Change the text (describe it)', 'a:free')),
                     array($x),
                 ));
@@ -328,6 +329,7 @@ function sb_desk_ask($m, $s) {
                     'embed' => "🎬 <b>Send the video or Facebook post link.</b>\nLink on the first line, caption on the second (optional). It goes after the first paragraph.",
                     'promo' => "📣 <b>Which promo card?</b> Write the name (comma separated if several), or <code>none</code> to remove.\n" . implode("\n", $pl),
                     'img' => '🖼️ <b>Send the new picture.</b>',
+                    'img2' => "➕ <b>Send the picture</b> to put inside the article (one picture at a time; send the command again for more). If you write a caption on the photo, it shows under the picture. It goes after paragraph 2, the next one after paragraph 4, and so on.",
                     'entitle' => '🔤 <b>Write the English title</b> (4–9 words). It stays in the back end; readers do not see it. Write <code>auto</code> and the AI makes it.',
                     'slug' => '🔗 <b>Write the end of the link (slug)</b> in English, e.g. <code>cadet-college-admission-tips</code>. Write <code>auto</code> to make a simple slug from the English title.',
                     'aiimg' => "🎨 <b>Which dress for the picture?</b> Write <code>auto</code> (from the text), <code>none</code> (no dress), or the kind of dress.\nCost about 7 cents. The old picture stays in Media.",
@@ -677,7 +679,7 @@ function sb_desk_step($m, $in) {
             break;
         case 'value':
             $val = array('text' => $t, 'file' => $in['file'] ?? 0, 'img' => $in['img'] ?? 0);
-            $ok  = ('' !== $t && '' === $cb) || ($val['file'] && 'pdf' === $d['act']) || ($val['img'] && 'img' === $d['act']);
+            $ok  = ('' !== $t && '' === $cb) || ($val['file'] && 'pdf' === $d['act']) || ($val['img'] && in_array($d['act'], array('img', 'img2'), true));
             if (!$ok) {
                 $stay = true;
                 break;
@@ -1377,6 +1379,37 @@ function sb_desk_patch_post($pid, $f) {
     if ((int) $g('thumb')) {
         set_post_thumbnail($pid, (int) $g('thumb'));
     }
+    if ((int) $g('inline_img')) {   // an extra picture inside the article: after paragraph 2, then 4, 6 ...
+        $aid = (int) $g('inline_img');
+        $u   = wp_get_attachment_url($aid);
+        if (!$u) {
+            return new WP_Error('sb_ed', 'The picture was not found in Media.');
+        }
+        $html = (string) get_post_field('post_content', $pid);
+        $n    = substr_count($html, 'data-sbinline="1"');
+        $cap  = sanitize_text_field($g('inline_cap'));
+        $alt  = trim((string) get_post_meta($aid, '_wp_attachment_image_alt', true));
+        if ('' === $alt) {
+            $alt = '' !== $cap ? $cap : get_the_title($pid);
+            update_post_meta($aid, '_wp_attachment_image_alt', mb_substr($alt, 0, 120));
+        }
+        $fig = '<figure class="sb-inline-img" data-sbinline="1"><img src="' . esc_url($u) . '" alt="' . esc_attr($alt) . '" style="max-width:100%;height:auto">' . ('' !== $cap ? '<figcaption>' . esc_html($cap) . '</figcaption>' : '') . '</figure>';
+        $want = 2 + 2 * $n;
+        $cnt  = 0;
+        $done = false;
+        $html2 = preg_replace_callback('#</p>#i', function ($mm) use (&$cnt, $want, $fig, &$done) {
+            $cnt++;
+            if ($cnt === $want) {
+                $done = true;
+                return $mm[0] . "\n" . $fig;
+            }
+            return $mm[0];
+        }, $html);
+        if (!$done) {
+            $html2 = $html . "\n" . $fig;
+        }
+        wp_update_post(wp_slash(array('ID' => $pid, 'post_content' => $html2)));
+    }
     if ('' !== $g('promo_ids')) {
         $ids = 'none' === $g('promo_ids') ? array() : array_values(array_filter(array_map('sanitize_key', explode(',', $g('promo_ids')))));
         update_post_meta($pid, '_sb_promo_ids', $ids);
@@ -1511,6 +1544,15 @@ function sb_desk_post_propose($id, $kind, $act, $val) {
             }
             $f['promo_ids'] = $want ? implode(',', $want) : 'none';
             $desc = '📣 Promo card: ' . ($want ? esc_html(implode(', ', array_map(function ($w) use ($have) { return $have[$w]; }, $want))) : 'no card');
+            break;
+        case 'img2':
+            $a = (int) ($val['img'] ?? 0);
+            if (!$a) {
+                return new WP_Error('sb_ed', 'No picture received.');
+            }
+            $f['inline_img'] = $a;
+            $f['inline_cap'] = mb_substr($t, 0, 200);
+            $desc = '➕ This picture will be added inside the article' . ('' !== $t ? ' with the caption: ' . esc_html($t) : '') . '.';
             break;
         case 'img':
             $a = (int) ($val['img'] ?? 0);
