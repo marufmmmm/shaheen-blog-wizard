@@ -462,7 +462,7 @@ function sb_page_fbmemory() {
             <b>🤖 অটো উত্তর (আপনি না দেখলেও AI নিজে পাঠাবে)</b>
             <p style="margin:6px 0"><label><input type="checkbox" id="fa-c" <?php checked((int) get_option('sb_fbai_auto_c', 0), 1); ?>> কমেন্টের উত্তর নিজে দেবে</label><br>
             <label><input type="checkbox" id="fa-m" <?php checked((int) get_option('sb_fbai_auto_m', 0), 1); ?>> মেসেঞ্জার মেসেজের উত্তর নিজে দেবে (২৪ ঘণ্টার মধ্যের মেসেজ)</label></p>
-            <p class="description" style="margin:0">প্রতি ৫ মিনিটে নতুন কমেন্ট/মেসেজ দেখে। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
+            <p class="description" style="margin:0">প্রতি ৩ ঘণ্টায় একবার নতুন কমেন্ট/মেসেজ দেখে। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
             <?php $lr = (array) get_option('sb_fbai_auto_last', array()); if ($lr) { echo '<br>সর্বশেষ চালানো: ' . esc_html(wp_date('d M, H:i', (int) ($lr['t'] ?? 0))) . ' · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . esc_html((string) $lr['err']) : ''); } ?></p>
             <span id="fa-m2" class="description"></span>
         </div>
@@ -519,6 +519,7 @@ function sb_page_fbmemory() {
 
 add_filter('cron_schedules', function ($s) {
     $s['sb_5min'] = array('interval' => 300, 'display' => 'Every 5 minutes');
+    $s['sb_3hr']  = array('interval' => 3 * HOUR_IN_SECONDS, 'display' => 'Every 3 hours');
     return $s;
 });
 
@@ -541,8 +542,12 @@ add_action('wp_ajax_sb_fbai_auto', function () {
 function sb_fbai_auto_schedule() {
     $on  = (int) get_option('sb_fbai_auto_c', 0) || (int) get_option('sb_fbai_auto_m', 0);
     $ts  = wp_next_scheduled('sb_fbai_auto_tick');
+    if ($ts && 'sb_3hr' !== wp_get_schedule('sb_fbai_auto_tick')) {
+        wp_unschedule_event($ts, 'sb_fbai_auto_tick');   // was every 5 minutes: now every 3 hours
+        $ts = false;
+    }
     if ($on && !$ts) {
-        wp_schedule_event(time() + 60, 'sb_5min', 'sb_fbai_auto_tick');
+        wp_schedule_event(time() + 120, 'sb_3hr', 'sb_fbai_auto_tick');
     } elseif (!$on && $ts) {
         wp_unschedule_event($ts, 'sb_fbai_auto_tick');
     }
@@ -645,7 +650,7 @@ function sb_fbai_auto_run($force_page = '') {
     $sent  = 0;
     $likes = 0;
     $err   = '';
-    $max   = 6;
+    $max   = 25;
     $pages = function_exists('sb_fbpub_pages') ? sb_fbpub_pages() : array();
     foreach ($pages as $pid => $pg) {
         $pid = (string) $pid;
@@ -699,7 +704,7 @@ function sb_fbai_auto_run($force_page = '') {
                                 }
                                 continue;
                             }
-                            if ($likes < 25) {
+                            if ($likes < 60) {
                                 $lk = sb_fbai_like($c, $cid, $tok, (string) $post['id']);
                                 if (true === $lk) {
                                     $likes++;
