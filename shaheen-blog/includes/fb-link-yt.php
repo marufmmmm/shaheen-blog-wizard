@@ -97,8 +97,58 @@ function sb_fl_resolve($link) {
             $out['title'] = sb_fl_meta($h2, 'og:title');
         }
     }
+    // 2b) other public views of the same video (embed player, mobile pages): they often carry the file for public videos
+    $dbg0 = array();
+    if ('' === $out['src']) {
+        $vid0 = '';
+        foreach (array($link, $out['url']) as $u) {
+            if ('' === $vid0 && preg_match('#(?:/videos/(?:[^/?]+/)?|/reels?/|[?&]v=)(\d{8,})#', (string) $u, $mm)) {
+                $vid0 = $mm[1];
+            }
+        }
+        if ('' !== $vid0) {
+            $mob = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
+            $old = 'Mozilla/5.0 (Linux; U; Android 2.3.6; en-us; Nexus S Build/GRK39F) AppleWebKit/533.1 (KHTML, like Gecko) Version/4.0 Mobile Safari/533.1';
+            $try = array(
+                array('https://www.facebook.com/plugins/video.php?show_text=false&href=' . rawurlencode('https://www.facebook.com/watch/?v=' . $vid0), $mob),
+                array('https://www.facebook.com/video/embed?video_id=' . $vid0, $mob),
+                array('https://m.facebook.com/watch/?v=' . $vid0, $mob),
+                array('https://mbasic.facebook.com/video.php?v=' . $vid0, $old),
+                array('https://www.facebook.com/watch/?v=' . $vid0, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'),
+            );
+            foreach ($try as $i => $t) {
+                $x = sb_fl_fetch($t[0], $t[1]);
+                if (is_wp_error($x)) {
+                    $dbg0[] = $i . ':err';
+                    continue;
+                }
+                $hh = $x[0];
+                $dbg0[] = $i . ':' . strlen($hh) . (false !== stripos($x[1], 'login') ? 'L' : '');
+                $got = '';
+                foreach (array('browser_native_hd_url', 'playable_url_quality_hd', 'hd_src', 'hd_src_no_ratelimit', 'browser_native_sd_url', 'playable_url', 'sd_src', 'sd_src_no_ratelimit') as $k) {
+                    if (preg_match('#"' . $k . '"\s*:\s*"(https:[^"]+)"#', $hh, $m2)) {
+                        $got = sb_fl_unjson($m2[1]);
+                        if ('' !== $got) {
+                            break;
+                        }
+                    }
+                }
+                if ('' === $got && preg_match('#/video_redirect/\?src=([^"&\']+)#', $hh, $m3)) {
+                    $got = urldecode(html_entity_decode($m3[1]));
+                }
+                if ('' !== $got) {
+                    $out['src'] = $got;
+                    $out['how'] = 'alt' . $i;
+                    if ('' === $out['img']) {
+                        $out['img'] = sb_fl_meta($hh, 'og:image');
+                    }
+                    break;
+                }
+            }
+        }
+    }
     // 3) the video belongs to one of our own Pages: ask Facebook directly with the Page token (works for private-looking share links too)
-    $dbg = array();
+    $dbg = $dbg0 ? array('alt ' . implode(' ', $dbg0)) : array();
     if ('' === $out['src'] && function_exists('sb_share_graph')) {
         $ids = array();
         foreach (array($link, $out['url'], isset($fin) ? $fin : '', isset($h2) ? '' : '') as $u) {
