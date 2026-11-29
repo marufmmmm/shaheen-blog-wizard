@@ -376,10 +376,19 @@ add_action('wp_ajax_sb_fbai_mem', function () {
             if ('delete' === $what) {
                 unset($refs[$i]);
             } elseif ('save' === $what) {
+                $changed = trim((string) ($refs[$i]['a'] ?? '')) !== trim($a) && '' !== trim($a);
                 $refs[$i]['a'] = $a;
                 $st = (string) ($_POST['s'] ?? '');
                 if (in_array($st, array('ok', 'edit', 'bad'), true)) {
                     $refs[$i]['s'] = $st;
+                } elseif ($changed && in_array($refs[$i]['s'] ?? '', array('auto', 'ok'), true)) {
+                    $refs[$i]['s'] = 'edit';
+                }
+                // the answer already posted on Facebook is replaced too
+                if ($changed && !empty($refs[$i]['rid']) && !empty($refs[$i]['pid']) && function_exists('sb_fbin_token')) {
+                    $tk = sb_fbin_token((string) $refs[$i]['pid']);
+                    $fw = '' === $tk ? new WP_Error('x', 'Page token missing') : sb_fbpub_call(sb_share_cfg(), (string) $refs[$i]['rid'], array('message' => $a), $tk);
+                    $fbmsg = is_wp_error($fw) ? 'সাইটে সংরক্ষিত, কিন্তু ফেসবুকের কমেন্ট বদলানো যায়নি: ' . $fw->get_error_message() : 'ফেসবুকের উত্তরও বদলে গেছে ✔';
                 }
             }
             break;
@@ -389,7 +398,7 @@ add_action('wp_ajax_sb_fbai_mem', function () {
         }
     }
     update_option('sb_fbai_refs', array_values($refs), false);
-    wp_send_json_success('ok');
+    wp_send_json_success(isset($fbmsg) ? $fbmsg : 'ok');
 });
 
 /** Tab "উত্তরের মেমোরি": every answer given or taught, with links to the post and the comment. */
@@ -424,6 +433,13 @@ function sb_page_fbmemory() {
             <?php $lr = (array) get_option('sb_fbai_auto_last', array()); if ($lr) { echo '<br>সর্বশেষ চালানো: ' . esc_html(wp_date('d M, H:i', (int) ($lr['t'] ?? 0))) . ' · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . esc_html((string) $lr['err']) : ''); } ?></p>
             <span id="fa-m2" class="description"></span>
         </div>
+        <?php $dl = (array) get_option('sb_fbai_daily', array()); ?>
+        <details open style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>📅 প্রতিদিন কী কী কাজ হলো</b></summary>
+            <table class="widefat striped" style="margin-top:6px"><thead><tr><th>তারিখ</th><th>কমেন্টে উত্তর</th><th>মেসেঞ্জারে উত্তর</th><th>👍 লাইক</th><th>উত্তর লাগেনি</th><th>সমস্যা</th></tr></thead><tbody>
+            <?php foreach (array_slice($dl, 0, 30, true) as $dk => $dv) { echo '<tr><td>' . esc_html($dk) . '</td><td>' . (int) ($dv['rep'] ?? 0) . '</td><td>' . (int) ($dv['msg'] ?? 0) . '</td><td>' . (int) ($dv['like'] ?? 0) . '</td><td>' . (int) ($dv['skip'] ?? 0) . '</td><td>' . ((int) ($dv['err'] ?? 0) ? '⚠ ' . (int) $dv['err'] . ' · ' . esc_html((string) ($dv['note'] ?? '')) : '—') . '</td></tr>'; } if (!$dl) { echo '<tr><td colspan="6">এখনো কিছু হয়নি।</td></tr>'; } ?>
+            </tbody></table>
+            <p class="description" style="margin:6px 0 0">ধন্যবাদ/মাশাআল্লাহ/ইমোজি কমেন্টে উত্তর লেখা হয় না; পেজ থেকে 👍 লাইক দেওয়া হয়, প্রতি পোস্টে সর্বোচ্চ ৫০টি। প্রশ্ন থাকলে উত্তর যায়। (ফেসবুকের API শুধু 👍 লাইক দিতে দেয়, ❤️/🤗 নয়।)</p>
+        </details>
         <p><b>মোট <?php echo (int) count($rows); ?></b> · ✔ ঠিক <?php echo (int) $cnt['ok']; ?> · ✏ সম্পাদিত <?php echo (int) $cnt['edit']; ?> · ✖ বাতিল <?php echo (int) $cnt['bad']; ?></p>
         <p><select id="fm2-f"><option value="">সব</option><option value="auto">🤖 অটো (অপরীক্ষিত)</option><option value="ok">✔ ঠিক</option><option value="edit">✏ সম্পাদিত</option><option value="bad">✖ বাতিল</option></select>
             <input type="search" id="fm2-s" placeholder="খুঁজুন…" style="min-width:240px"> <span id="fm2-m" class="description"></span></p>
@@ -447,8 +463,8 @@ function sb_page_fbmemory() {
                 if(r.note){c.appendChild(el('div','margin-top:3px;color:#b45309','কারণ: '+r.note));}
                 var ta=el('textarea','width:100%;margin-top:4px');ta.rows=3;ta.value=r.a;c.appendChild(ta);
                 var row=el('div','margin-top:4px');
-                function mk(txt,st){var bt=el('button','',txt);bt.className='button button-small';bt.style.marginRight='4px';bt.onclick=function(){bt.textContent='…';post({action:'sb_fbai_mem',what:'save',id:r.id,a:ta.value,s:st||r.s}).then(function(x){if(x.success){r.a=ta.value;if(st){r.s=st;}draw();}else{bt.textContent='❌ '+x.data;}});};return bt;}
-                row.appendChild(mk('💾 সংরক্ষণ'));if(r.s!=='ok'){row.appendChild(mk('✔ ঠিক হিসেবে রাখুন','ok'));}if(r.s!=='bad'){row.appendChild(mk('✖ বাতিল করুন','bad'));}
+                function mk(txt,st){var bt=el('button','',txt);bt.className='button button-small';bt.style.marginRight='4px';bt.onclick=function(){bt.textContent='…';post({action:'sb_fbai_mem',what:'save',id:r.id,a:ta.value,s:st||r.s}).then(function(x){if(x.success){r.a=ta.value;if(st){r.s=st;}else if(r.s==='auto'||r.s==='ok'){if(x.data!=='ok'||r.a!==ta.defaultValue){}}draw();if(x.data!=='ok'){$('#fm2-m').textContent=x.data;}}else{bt.textContent='❌ '+x.data;}});};return bt;}
+                row.appendChild(mk('💾 সংরক্ষণ'));if(r.s!=='ok'){row.appendChild(mk('✔ ঠিক আছে (টিক)','ok'));}if(r.s!=='bad'){row.appendChild(mk('✖ বাতিল করুন','bad'));}
                 var d=el('button','','🗑 মুছুন');d.className='button button-small';d.onclick=function(){if(d.dataset.s!=='1'){d.dataset.s='1';d.textContent='⚠ নিশ্চিত?';return;}post({action:'sb_fbai_mem',what:'delete',id:r.id}).then(function(x){if(x.success){r.dead=1;draw();}});};row.appendChild(d);
                 c.appendChild(row);L.appendChild(c);});
             if(!n){L.textContent='কিছু নেই।';}$('#fm2-m').textContent=n>150?'প্রথম ১৫০টি দেখানো হচ্ছে — খুঁজে নিন।':'';}
@@ -497,10 +513,44 @@ add_action('init', 'sb_fbai_auto_schedule');
 add_action('sb_fbai_auto_tick', 'sb_fbai_auto_run');
 
 /** Keep the answer in the memory page (status "auto" = sent by itself, not yet checked by the owner). */
-function sb_fbai_auto_log($q, $a, $r, $post, $cid, $from) {
+/** Daily tally for the "what was done each day" table. Keys: rep (replies), like (reactions), skip, msg (Messenger replies), err. */
+function sb_fbai_day($k, $n = 1, $note = '') {
+    $d = get_option('sb_fbai_daily', array());
+    $d = is_array($d) ? $d : array();
+    $day = wp_date('Y-m-d');
+    $d[$day] = isset($d[$day]) && is_array($d[$day]) ? $d[$day] : array('rep' => 0, 'like' => 0, 'skip' => 0, 'msg' => 0, 'err' => 0, 'note' => '');
+    $d[$day][$k] = (int) ($d[$day][$k] ?? 0) + $n;
+    if ('' !== $note) {
+        $d[$day]['note'] = mb_substr($note, 0, 160);
+    }
+    krsort($d);
+    update_option('sb_fbai_daily', array_slice($d, 0, 90, true), false);
+}
+
+/** Like a thank-you / praise / emoji comment from the Page. Facebook's API lets a Page "like" a comment (not love/care). At most 50 per post. */
+function sb_fbai_like($c, $cid, $tok, $post) {
+    $rx  = get_option('sb_fbai_rx', array());
+    $rx  = is_array($rx) ? $rx : array();
+    $key = (string) $post;
+    if ((int) ($rx[$key] ?? 0) >= 50) {
+        return false;
+    }
+    $w = sb_fbpub_call($c, $cid . '/likes', array(), $tok);
+    if (is_wp_error($w)) {
+        sb_fbai_day('err', 1, 'লাইক: ' . $w->get_error_message());
+        return $w->get_error_message();
+    }
+    $rx[$key] = (int) ($rx[$key] ?? 0) + 1;
+    $rx = array_slice($rx, -400, null, true);
+    update_option('sb_fbai_rx', $rx, false);
+    sb_fbai_day('like');
+    return true;
+}
+
+function sb_fbai_auto_log($q, $a, $r, $post, $cid, $from, $rid = '', $pid = '') {
     $refs   = (array) get_option('sb_fbai_refs', array());
     $refs[] = array('id' => substr(md5(uniqid('', true)), 0, 10), 'q' => mb_substr($q, 0, 600), 'a' => mb_substr($a, 0, 900), 'draft' => '', 's' => 'auto', 'note' => '', 't' => time(),
-        'post' => $post, 'cid' => $cid, 'url' => (string) ($r['url'] ?? ''), 'model' => (string) ($r['model'] ?? ''), 'from' => mb_substr($from, 0, 60));
+        'post' => $post, 'cid' => $cid, 'url' => (string) ($r['url'] ?? ''), 'model' => (string) ($r['model'] ?? ''), 'from' => mb_substr($from, 0, 60), 'rid' => $rid, 'pid' => $pid);
     update_option('sb_fbai_refs', array_slice($refs, -600), false);
     $rc = (array) get_option('sb_fbai_recent', array());
     array_unshift($rc, $a);
@@ -519,6 +569,7 @@ function sb_fbai_auto_run($force_page = '') {
     $since = (int) get_option('sb_fbai_auto_since', time());
     $done  = (array) get_option('sb_fbai_auto_done', array());
     $sent  = 0;
+    $likes = 0;
     $err   = '';
     $max   = 6;
     $pages = function_exists('sb_fbpub_pages') ? sb_fbpub_pages() : array();
@@ -529,14 +580,14 @@ function sb_fbai_auto_run($force_page = '') {
             continue;
         }
         if ((int) get_option('sb_fbai_auto_c', 0) && $sent < $max) {
-            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.limit(25).order(reverse_chronological){id,message,from,created_time,comments.limit(5){from}}', 'limit' => 6), $tok);
+            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.limit(50).order(reverse_chronological){id,message,from,created_time,comments.limit(5){from}}', 'limit' => 6), $tok);
             if (is_wp_error($p)) {
                 $err = 'কমেন্ট: ' . $p->get_error_message();
             } else {
                 foreach ((array) ($p['data'] ?? array()) as $post) {
                     foreach (array_reverse((array) ($post['comments']['data'] ?? array())) as $cm) {
                         $cid = (string) ($cm['id'] ?? '');
-                        if ('' === $cid || isset($done[$cid]) || $sent >= $max) {
+                        if ('' === $cid || isset($done[$cid])) {
                             continue;
                         }
                         $ts = strtotime((string) ($cm['created_time'] ?? ''));
@@ -554,6 +605,9 @@ function sb_fbai_auto_run($force_page = '') {
                             $done[$cid] = time();
                             continue;
                         }
+                        if ($sent >= $max && '' === sb_fbai_social_reason($msg)) {
+                            continue;   // a real question: wait for the next run
+                        }
                         $r = sb_fbai_compose($tok, (string) $post['id'], mb_substr($msg, 0, 1000), 'comment');
                         if (is_wp_error($r)) {
                             $err = $r->get_error_message();
@@ -561,6 +615,16 @@ function sb_fbai_auto_run($force_page = '') {
                         }
                         $done[$cid] = time();
                         if (!empty($r['skip']) || '' === trim((string) ($r['reply'] ?? ''))) {
+                            sb_fbai_day('skip');
+                            if ($likes < 25) {
+                                $lk = sb_fbai_like($c, $cid, $tok, (string) $post['id']);
+                                if (true === $lk) {
+                                    $likes++;
+                                } elseif (is_string($lk)) {
+                                    $err = 'লাইক: ' . $lk;
+                                    $likes = 99;   // permission problem: stop trying this run
+                                }
+                            }
                             continue;
                         }
                         $w = sb_fbpub_call($c, $cid . '/comments', array('message' => $r['reply']), $tok);
@@ -569,7 +633,8 @@ function sb_fbai_auto_run($force_page = '') {
                             continue;
                         }
                         $sent++;
-                        sb_fbai_auto_log($msg, (string) $r['reply'], $r, (string) $post['id'], $cid, (string) ($cm['from']['name'] ?? ''));
+                        sb_fbai_day('rep');
+                        sb_fbai_auto_log($msg, (string) $r['reply'], $r, (string) $post['id'], $cid, (string) ($cm['from']['name'] ?? ''), (string) ($w['id'] ?? ''), $pid);
                     }
                 }
             }
@@ -607,6 +672,7 @@ function sb_fbai_auto_run($force_page = '') {
                         continue;
                     }
                     $sent++;
+                    sb_fbai_day('msg');
                     sb_fbai_auto_log('[মেসেঞ্জার] ' . $msg, (string) $r['reply'], array('model' => $r['model'] ?? ''), '', $mid, (string) ($last['from']['name'] ?? ''));
                 }
             }
