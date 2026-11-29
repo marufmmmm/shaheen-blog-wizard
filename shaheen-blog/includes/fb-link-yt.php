@@ -4,7 +4,7 @@
  *
  * The owner sends a link (Telegram desk, or the box in the YouTube panel). The site opens the public page the way
  * Facebook's own link-preview robot does, finds the video file, and puts the video in the same queue the page auto-share
- * uses (sb_share_run): AI title / description / hook, upload to YouTube, thumbnail, Telegram note. Nothing goes to Instagram.
+ * uses (sb_share_run): AI title / description / hook, upload to YouTube, thumbnail, Telegram note. The video goes to YouTube and to Instagram (Reel).
  * Only public links work. Nothing is kept on the server.
  */
 if (!defined('ABSPATH')) {
@@ -121,7 +121,7 @@ function sb_fl_enqueue($link, $n = 0) {
     }
     $q[$id] = array(
         't' => time(), 'fb' => $link, 'link' => $link, 'msg' => mb_substr($msg, 0, 1500), 'kind' => 'video', 'vid' => '', 'img' => (string) $r['img'],
-        'src' => (string) $r['src'], 'status' => 'new', 'st' => 'link', 'steps' => array(), 'pgid' => '', 'yt_only' => 1,
+        'src' => (string) $r['src'], 'status' => 'new', 'st' => 'link', 'steps' => array(), 'pgid' => '',
     );
     sb_share_queue_save($q);
     wp_schedule_single_event(time() + 5 + 20 * $n, 'sb_share_run', array($id));

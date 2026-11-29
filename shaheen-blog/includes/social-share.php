@@ -300,7 +300,7 @@ function sb_share_finish($id, $S, $file) {
     if ('' !== (string) $cfg['tg_chat']) {
         $t = trim((string) ($e['draft']['yt_title'] ?? '')) ?: mb_substr(wp_strip_all_tags((string) ($e['msg'] ?? '')), 0, 70);
         sb_tg_api('sendMessage', array('chat_id' => $cfg['tg_chat'], 'parse_mode' => 'HTML', 'disable_web_page_preview' => 'true',
-            'text' => "📣 <b>" . (!empty($e['yt_only']) ? 'Facebook video → YouTube' : 'Facebook post auto-shared') . "</b>\n" . esc_html($t) . "\n\n" . implode("\n", $L) . "\n\n🗑️ The video/picture was deleted from the server." . (!empty($e['fb']) ? "\n" . esc_url_raw($e['fb']) : '')));
+            'text' => "📣 <b>" . (!empty($e['link']) ? 'Facebook video link → YouTube + Instagram' : 'Facebook post auto-shared') . "</b>\n" . esc_html($t) . "\n\n" . implode("\n", $L) . "\n\n🗑️ The video/picture was deleted from the server." . (!empty($e['fb']) ? "\n" . esc_url_raw($e['fb']) : '')));
     }
 }
 
