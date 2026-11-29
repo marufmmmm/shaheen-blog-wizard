@@ -125,7 +125,15 @@ function sb_fbai_post_ctx($c, $tok, $post_id) {
         $isv = preg_match('/video/i', (string) ($at['type'] ?? '') . ' ' . (string) ($at['media_type'] ?? ''));
         $vid = preg_replace('/\D/', '', (string) ($at['target']['id'] ?? ''));
         $img = (string) ($p['full_picture'] ?? '');
-        if ($isv && '' !== $vid) {
+        $sd = sb_fbai_share_draft($key, $vid);
+        if ($sd) {
+            $ctx['kind']  = $sd['kind'];
+            $ctx['media'] = $sd['text'];   // the YouTube description the AI wrote: no second analysis
+            $ctx['src']   = 'yt';
+            if ('' !== $sd['yt']) {
+                $ctx['web'] = trim((string) ($ctx['web'] ?? '') . "\nইউটিউব ভিডিও লিংক: " . $sd['yt']);
+            }
+        } elseif ($isv && '' !== $vid) {
             $ctx['kind'] = 'video';
             $ctx['media'] = sb_fbai_see($c, $tok, $vid, '', true);
         } elseif ('' !== $img) {
@@ -142,6 +150,38 @@ function sb_fbai_post_ctx($c, $tok, $post_id) {
         update_option('sb_fbai_ctx', array_slice($cache, -300, null, true), false);
     }
     return $ctx;
+}
+
+/** The AI description the auto-share already wrote for this post (it watched the video / saw the picture to write the YouTube + Instagram text). Reused here so the same media is never analysed twice. Returns array(text, yt_url) or null. */
+function sb_fbai_share_draft($key, $vid) {
+    if (!function_exists('sb_share_queue')) {
+        return null;
+    }
+    $q = sb_share_queue();
+    $e = isset($q[$key]) ? $q[$key] : null;
+    if (!$e && '' !== $vid) {
+        foreach ($q as $x) {
+            if (!empty($x['vid']) && (string) $x['vid'] === (string) $vid) {
+                $e = $x;
+                break;
+            }
+        }
+    }
+    $d = is_array($e) ? (array) ($e['draft'] ?? array()) : array();
+    if (empty($d['ai'])) {
+        return null;
+    }
+    $desc = (string) ($d['yt_desc'] ?? '');
+    $cut  = mb_strpos($desc, '🌐 https://shaheen.edu.bd/');
+    if (false !== $cut) {
+        $desc = trim(mb_substr($desc, 0, $cut));
+    }
+    $text = trim((string) ($d['yt_title'] ?? '') . "\n" . $desc);
+    if ('' === $text) {
+        return null;
+    }
+    $yt = (string) (($e['steps']['yt'] ?? ''));
+    return array('text' => mb_substr($text, 0, 1800), 'yt' => 0 === strpos($yt, 'ok:') ? 'https://www.youtube.com/watch?v=' . substr($yt, 3) : '', 'kind' => ('video' === ($e['kind'] ?? '')) ? 'video' : 'photo');
 }
 
 /** What the links in a post's caption say: pages of shaheen.edu.bd (text) and YouTube videos (title + description). Max 3 links, 1500 characters each. */
@@ -373,7 +413,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
     }
     $reply = is_array($j) ? trim((string) ($j['reply'] ?? '')) : '';
     $label = function_exists('csa_model') && csa_model((string) ($res['_model'] ?? $key)) ? csa_model((string) ($res['_model'] ?? $key))['label'] : $key;
-    $info  = $label . ' · ' . ('' !== $ctx['caption'] ? 'ক্যাপশন ✔' : 'ক্যাপশন নেই') . ' · ' . ('' !== $ctx['media'] ? ('video' === $ctx['kind'] ? 'ভিডিও দেখা ✔ (সংরক্ষিত)' : 'ছবি দেখা ✔') : ('text' === $ctx['kind'] ? 'মিডিয়া নেই' : 'মিডিয়া দেখা যায়নি')) . ' · শাখা ' . count($br) . 'টি · রেফারেন্স ' . count($good) . 'টি';
+    $info  = $label . ' · ' . ('' !== $ctx['caption'] ? 'ক্যাপশন ✔' : 'ক্যাপশন নেই') . ' · ' . ('' !== $ctx['media'] ? (!empty($ctx['src']) ? 'ইউটিউবের বর্ণনা ✔' : ('video' === $ctx['kind'] ? 'ভিডিও দেখা ✔ (সংরক্ষিত)' : 'ছবি দেখা ✔')) : ('text' === $ctx['kind'] ? 'মিডিয়া নেই' : 'মিডিয়া দেখা যায়নি')) . ' · শাখা ' . count($br) . 'টি · রেফারেন্স ' . count($good) . 'টি';
     return array('skip' => false, 'reply' => $reply, 'kind' => is_array($j) ? (string) ($j['kind'] ?? 'other') : 'other',
         'why' => is_array($j) ? (string) ($j['why'] ?? '') : 'AI-র উত্তর বোঝা যায়নি', 'info' => $info, 'url' => (string) ($ctx['url'] ?? ''), 'model' => $label);
 }
