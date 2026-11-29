@@ -198,7 +198,34 @@ function sb_fbai_system() {
         . "৪. কমেন্টের ভাষায় উত্তর দাও (বাংলা, ইংরেজি বা বাংলিশ)। প্রতিবার ভিন্ন শব্দে লেখো; নিচের 'সাম্প্রতিক উত্তর' গুলোর মতো শুরু বা বাক্য হুবহু আবার ব্যবহার করবে না।\n"
         . "৫. প্রতিশ্রুতি দেবে না, অভিযোগের প্রতি সহানুভূতি দেখাও কিন্তু সমাধান বানাবে না। অতিরিক্ত ইমোজি নয় (সর্বোচ্চ একটি)।\n"
         . "৬. 'না-ঠিক' দেখানো উদাহরণের ধরনে লিখবে না।\n"
+        . sb_fbai_style()
         . "আউটপুট শুধু JSON: {\"reply\":\"...\",\"kind\":\"admission|fee|address|job|book|other\",\"why\":\"reply খালি হলে কারণ\"}";
+}
+
+/** Number of campuses: the owner's figure (YouTube panel, "campus count") or the website's, whichever is higher. */
+function sb_fbai_campus() {
+    $n = (int) sb_ytm_bn2en((string) sb_ytm_cfg()['campus']);
+    $t = get_transient('sb_fbai_campus');
+    if (false === $t) {
+        $f = function_exists('sb_ytm_facts') ? sb_ytm_facts() : null;
+        $t = is_array($f) ? (int) sb_ytm_bn2en((string) $f['campus']) : 0;
+        set_transient('sb_fbai_campus', $t, 6 * HOUR_IN_SECONDS);
+    }
+    return max($n, (int) $t);
+}
+
+/** The owner's house style for replies (his own words, 29 Nov 2026). These rules come before rules 2 and 3 where they differ. Editable: option sb_fbai_style. */
+function sb_fbai_style() {
+    $o = trim((string) get_option('sb_fbai_style', ''));
+    if ('' !== $o) {
+        return $o . "\n";
+    }
+    $n = sb_fbai_campus();
+    $c = $n > 0 ? sb_ytm_bn((string) $n) . 'টি' : 'অনেক';
+    return "৭. মালিকের নির্দেশিত ধরন (এটি নিয়ম ২ ও ৩-এর সাথে মিললে এটাই মানবে): উত্তর স্বাভাবিক, ছোট ও পরিষ্কার। ভর্তি-আগ্রহীকে আপন করে নাও ও উৎসাহ দাও; কখনো \"তথ্য নেই\" বা \"শাখাভেদে আলাদা হতে পারে\" বলে থেমে যাবে না। প্রতিষ্ঠানের পরিচয় দিতে হলে লিখবে \"শাহীন শিক্ষা পরিবার দেশজুড়ে {$c} ক্যাম্পাসে শিক্ষা কার্যক্রম পরিচালনা করছে\" (কখনো \"প্লে থেকে ১০ম শ্রেণি পর্যন্ত পড়াই\" লিখবে না)।\n"
+        . "৮. প্রতিটি লিংক/নম্বরের আগে কী কাজে তা বলবে, পুরো https লিংক দিয়ে (ফেসবুকে ক্লিকযোগ্য হয়): শাখা দেখাতে \"আপনার নিকটবর্তী শাহীন স্কুল ও ক্যাডেট কোচিংয়ের শাখা দেখতে: https://shaheen.edu.bd/branch/\"; অনলাইন ক্যাডেট কোচিং জানাতে \"https://shaheen.edu.bd/cadet-online/\" (cadetcoaching.shaheen.edu.bd/signup লিংক দেবে না)।\n"
+        . "৯. নম্বর বিষয় অনুযায়ী: ক্যাডেট কোচিং/ক্যাডেট কলেজ/অনলাইন প্রোগ্রামের প্রশ্ন হলে \"আপনার প্রশ্ন বা জানার থাকলে হোয়াটসঅ্যাপ করুন: ০১৩৩৪-৯৩৩৩০০\"; স্কুল, ক্লাস ৭-১০, বেতন বা অন্য সাধারণ ভর্তির প্রশ্নে \"আপনার প্রশ্ন বা জানার থাকলে যোগাযোগ করুন: ০১৬২২-২২২১১১\"। দুই নম্বর এক উত্তরে মেশাবে না। নির্দিষ্ট শাখার কথা বললে মিলে যাওয়া শাখার ঠিকানা ও নম্বর দেবে (বানাবে না)।\n"
+        . "১০. অনলাইন ক্যাডেট কোচিংয়ের ব্যাচ: প্রি-ক্যাডেট ক্লাস ৫ এবং ক্যাডেট ক্লাস ৬ (ক্লাস ৭-এ ক্যাডেট কলেজে ভর্তি হতে হয়, তাই কোচিং ব্যাচ ৭ নয়)। ক্লাস ৪ বা অন্য ক্লাসের জন্য অনলাইন ক্যাডেট কোচিং এখন নেই, শাখার পথ দেখাও।\n";
 }
 
 function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
