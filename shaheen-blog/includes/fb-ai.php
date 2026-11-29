@@ -239,7 +239,15 @@ function sb_fbai_style() {
         . "১৫. ভাষার ধরন: পেশাদার ও আন্তরিক, মানুষের মতো। \"কথার জন্য\" লিখবে না; \"মন্তব্যের জন্য ধন্যবাদ\" লিখবে।\n"
         . "১৬. শাখার তথ্য দিলে লিখবে \"শাহীন স্কুল ও ক্যাডেট কোচিং {জেলা} শাখা: {ঠিকানা}। ফোন: {নম্বর}\" এবং তারপর \"ক্যাডেট কোচিংসহ বিস্তারিত জানতে যোগাযোগ করুন।\" \"শাখা থেকে জেনে নেওয়াই ভালো\" ধরনের বাক্য লিখবে না।\n"
         . "১৭. সব শাখার লিংকের আগে লিখবে \"আমাদের সকল শাখার ঠিকানা ও মোবাইল নম্বর জানতে: https://shaheen.edu.bd/branch/\" (শুধু \"সব শাখা:\" নয়)।\n"
-        . "১৮. পটভূমি: শাহীন শিক্ষা পরিবারের অধীনে শাহীন স্কুল ও শাহীন ক্যাডেট কোচিং চলে; ক্যাডেট কোচিং অফলাইন (শাখায়) ও অনলাইন দুই ধরনের হতে পারে। কোনটি কোন শাখায় চালু তা তোমার কাছে নিশ্চিত তথ্য না থাকলে দাবি করবে না। পোস্টের ক্যাপশন ও ছবি/ভিডিওর বিষয় মাথায় রেখে সংশ্লিষ্ট উত্তর দাও।\n";
+        . "১৮. পটভূমি: শাহীন শিক্ষা পরিবারের অধীনে শাহীন স্কুল ও শাহীন ক্যাডেট কোচিং চলে; ক্যাডেট কোচিং অফলাইন (শাখায়) ও অনলাইন দুই ধরনের হতে পারে। কোনটি কোন শাখায় চালু তা তোমার কাছে নিশ্চিত তথ্য না থাকলে দাবি করবে না। পোস্টের ক্যাপশন ও ছবি/ভিডিওর বিষয় মাথায় রেখে সংশ্লিষ্ট উত্তর দাও।\n"
+        . "১৯. স্পেলিং স্টার ২০২৬ শেষ হয়েছে: এ বিষয়ে কমেন্টে উত্তর দেওয়া হয় না (এটি কেবল স্মৃতি/জ্ঞানের জন্য)।\n"
+        . "২০. ভর্তি/বেতন/ভর্তি ফি-এর প্রশ্ন: কোনো ফি/বেতনের অঙ্ক বলবে না। শুরুতে \"সম্মানিত অভিভাবক\" বা সাবলীল সম্বোধন; \"শাহীন শিক্ষা পরিবার দেশজুড়ে ক্যাম্পাসে শিক্ষা কার্যক্রম পরিচালনা করছে। আপনি কোন শাখার তথ্য জানতে চাচ্ছেন?\" ধরনের প্রশ্ন; ভর্তি/বেতন/ভর্তি ফি-সংক্রান্ত তথ্যের জন্য \"আপনার নিকটবর্তী শাখায় যোগাযোগ করুন\" ও \"আমাদের সকল শাখার ঠিকানা ও তথ্য জানতে ভিজিট করুন: https://shaheen.edu.bd/branch/\"। নির্দিষ্ট শাখার নাম বললে ওয়েবসাইটের মিলে-যাওয়া শাখার ঠিকানা ও মোবাইল নম্বর দাও; ওয়েবসাইটে সেই নামে শাখা না থাকলে আশেপাশে কোথায় কোথায় শাখা আছে সেগুলোর তথ্য দাও। সব শাখার খুঁটিনাটি বুদ্ধিমত্তার সাথে সামলাও।\n"
+        . "২১. অফলাইন ক্যাডেট কোচিং কোন শাখায় হয় তা বলবে না (তোমার জানা নেই)। এমন প্রশ্নে প্রযুক্তিগতভাবে জিজ্ঞেস করো \"কোন শাখা আপনার নিকটবর্তী?\", তারপর \"নিকটবর্তী শাহীন স্কুল ও ক্যাডেট কোচিংয়ের শাখায় যোগাযোগ করুন\"; নির্দিষ্ট শাখা বললে ক্যাডেট কোচিং/ভর্তি বিষয়ক তথ্য জানতে সেই শাখার ঠিকানা ও মোবাইল নম্বরে যোগাযোগ করতে বলো। শেষে \"ধন্যবাদ।\"।\n"
+        . "২২. \"ফ্রি ক্যাডেট কোচিং\": ফ্রি কোচিং নেই, তবে আমাদের লেখাপড়ার ধরন, শিক্ষকের মান, অনলাইন কোচিংয়ের ধরন ইত্যাদি জানতে ঠিকানা ও ফোন নম্বর দিয়ে বলো; ৩-৫ দিনের ফ্রি ট্রায়াল ক্লাসে অংশগ্রহণের জন্য স্বাগত জানানো যেতে পারে।\n"
+        . "২৩. বৃত্তি পরীক্ষার ফল: ফল পর্যায়ক্রমে আমাদের ওয়েবসাইট ও ফেসবুক পেজে প্রকাশ করা হবে, শাখা-ভিত্তিক। নির্দিষ্ট শাখার বৃত্তি ফল প্রকাশিত হয়ে থাকলে ওয়েবসাইটের লিংক দাও; না হলে বলো \"বৃত্তির ফলাফল পেতে চোখ রাখুন শাহীন শিক্ষা পরিবারের ফেসবুক পেজে। শীঘ্রই ফলাফল প্রদান করা হবে ইনশাআল্লাহ।\" ক্লাস ১ বৃত্তির সাজেশন চাইলে নিকটবর্তী শাখায় যোগাযোগ করতে বলো এবং শাখার লিংক দাও।\n"
+        . "২৪. মডেল টেস্ট/পুরোনো প্রশ্ন: শাহীন ক্যাডেট কোচিংয়ে যুক্ত হলে ক্লাস টেস্ট ও মডেল টেস্ট দেওয়ার সুযোগ আছে; অনলাইন ক্যাডেট কোচিংয়ের সাথেও যুক্ত হওয়া যায় (https://shaheen.edu.bd/cadet-online/)।\n"
+        . "২৫. বই/গাইড/কভার পেজ: মডেল টেস্ট, ক্যাডেট গাইড, জ্যামিতি গাইড কিনতে ভিজিট করুন https://store.shaheen.edu.bd ; বইয়ের ডেমো ওয়েবসাইটে দেওয়া আছে।\n"
+        . "২৬. প্রতিটি উত্তরের শব্দ ও বাক্যগঠন আলাদা রাখো; একই কথা বারবার একই শব্দে লিখবে না। উত্তর দেওয়া হচ্ছে পেজের পক্ষ থেকে (শাহীন শিক্ষা পরিবার)।\n";
 }
 
 function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
@@ -247,6 +255,10 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
         return new WP_Error('sb_fbai', 'AI engine (Site Agent) is not loaded.');
     }
     $dm  = 'message' === $channel;
+    $hold = sb_fbai_hold_reason($msg);
+    if ('' !== $hold) {
+        return array('skip' => true, 'why' => $hold, 'hold' => true);
+    }
     $why = sb_fbai_social_reason($msg);
     if ('' !== $why && (!$dm || 'শুধু ইমোজি/স্টিকার' === $why)) {
         return array('skip' => true, 'why' => $why);
@@ -435,11 +447,16 @@ function sb_page_fbmemory() {
         </div>
         <?php $dl = (array) get_option('sb_fbai_daily', array()); ?>
         <details open style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>📅 প্রতিদিন কী কী কাজ হলো</b></summary>
-            <table class="widefat striped" style="margin-top:6px"><thead><tr><th>তারিখ</th><th>কমেন্টে উত্তর</th><th>মেসেঞ্জারে উত্তর</th><th>👍 লাইক</th><th>উত্তর লাগেনি</th><th>সমস্যা</th></tr></thead><tbody>
-            <?php foreach (array_slice($dl, 0, 30, true) as $dk => $dv) { echo '<tr><td>' . esc_html($dk) . '</td><td>' . (int) ($dv['rep'] ?? 0) . '</td><td>' . (int) ($dv['msg'] ?? 0) . '</td><td>' . (int) ($dv['like'] ?? 0) . '</td><td>' . (int) ($dv['skip'] ?? 0) . '</td><td>' . ((int) ($dv['err'] ?? 0) ? '⚠ ' . (int) $dv['err'] . ' · ' . esc_html((string) ($dv['note'] ?? '')) : '—') . '</td></tr>'; } if (!$dl) { echo '<tr><td colspan="6">এখনো কিছু হয়নি।</td></tr>'; } ?>
+            <table class="widefat striped" style="margin-top:6px"><thead><tr><th>তারিখ</th><th>কমেন্টে উত্তর</th><th>মেসেঞ্জারে উত্তর</th><th>👍 লাইক</th><th>উত্তর লাগেনি</th><th>🚩 ফ্ল্যাগ</th><th>সমস্যা</th></tr></thead><tbody>
+            <?php foreach (array_slice($dl, 0, 30, true) as $dk => $dv) { echo '<tr><td>' . esc_html($dk) . '</td><td>' . (int) ($dv['rep'] ?? 0) . '</td><td>' . (int) ($dv['msg'] ?? 0) . '</td><td>' . (int) ($dv['like'] ?? 0) . '</td><td>' . (int) ($dv['skip'] ?? 0) . '</td><td>' . (int) ($dv['flag'] ?? 0) . '</td><td>' . ((int) ($dv['err'] ?? 0) ? '⚠ ' . (int) $dv['err'] . ' · ' . esc_html((string) ($dv['note'] ?? '')) : '—') . '</td></tr>'; } if (!$dl) { echo '<tr><td colspan="7">এখনো কিছু হয়নি।</td></tr>'; } ?>
             </tbody></table>
             <p class="description" style="margin:6px 0 0">ধন্যবাদ/মাশাআল্লাহ/ইমোজি কমেন্টে উত্তর লেখা হয় না; পেজ থেকে 👍 লাইক দেওয়া হয়, প্রতি পোস্টে সর্বোচ্চ ৫০টি। প্রশ্ন থাকলে উত্তর যায়। (ফেসবুকের API শুধু 👍 লাইক দিতে দেয়, ❤️/🤗 নয়।)</p>
         </details>
+        <?php $fl = (array) get_option('sb_fbai_flags', array()); if ($fl) { ?>
+        <details style="background:#fff;border:1px solid #d1d5db;border-left:4px solid #dc2626;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>🚩 আপনার জন্য ফ্ল্যাগ (AI উত্তর দেয়নি) — <?php echo (int) count($fl); ?>টি</b></summary>
+            <?php foreach (array_slice($fl, 0, 20) as $f) { echo '<p style="margin:6px 0;border-bottom:1px solid #eee;padding-bottom:4px"><span class="description">' . esc_html(wp_date('d M H:i', (int) $f['t'])) . ' · ' . esc_html((string) $f['from']) . '</span><br>' . esc_html((string) $f['q']) . '</p>'; } ?>
+        </details>
+        <?php } ?>
         <p><b>মোট <?php echo (int) count($rows); ?></b> · ✔ ঠিক <?php echo (int) $cnt['ok']; ?> · ✏ সম্পাদিত <?php echo (int) $cnt['edit']; ?> · ✖ বাতিল <?php echo (int) $cnt['bad']; ?></p>
         <p><select id="fm2-f"><option value="">সব</option><option value="auto">🤖 অটো (অপরীক্ষিত)</option><option value="ok">✔ ঠিক</option><option value="edit">✏ সম্পাদিত</option><option value="bad">✖ বাতিল</option></select>
             <input type="search" id="fm2-s" placeholder="খুঁজুন…" style="min-width:240px"> <span id="fm2-m" class="description"></span></p>
@@ -528,6 +545,25 @@ function sb_fbai_ignored($name, $id) {
         }
     }
     return false;
+}
+
+/** Comments the AI must never answer but the owner should see: complaints/insults, and Spelling Star 2026 (the event is over). Returns [reason, flag] or ''. */
+function sb_fbai_hold_reason($t) {
+    if (preg_match('/বাটপার|ভন্ড|প্রতারণা|প্রতারনা|ফালতু|মিথ্যা|ব্যবসা|স্ক্রিপ্ট|টাকার পাহাড়|লুইচ্চা|পকেট কেটে|ধোঁকা|ঘুষ|দুর্নীতি|নাটক|অবস্থা খুব|\b(scam|fraud|cheat|cheater|fake|corrupt)\b/iu', $t)) {
+        return 'অভিযোগ/নেতিবাচক মন্তব্য — AI উত্তর দেয় না, আপনার জন্য ফ্ল্যাগ';
+    }
+    if (preg_match('/spelling|স্পেলিং|স্পেলিং\s*স্টার|শাহীন ইংলিশ/iu', $t)) {
+        return 'স্পেলিং স্টার ২০২৬ শেষ — উত্তর দেওয়া হয় না';
+    }
+    return '';
+}
+
+function sb_fbai_flag($q, $from, $why, $post, $cid) {
+    $f = get_option('sb_fbai_flags', array());
+    $f = is_array($f) ? $f : array();
+    array_unshift($f, array('t' => time(), 'q' => mb_substr($q, 0, 400), 'from' => mb_substr($from, 0, 60), 'why' => $why, 'post' => $post, 'cid' => $cid));
+    update_option('sb_fbai_flags', array_slice($f, 0, 100), false);
+    sb_fbai_day('flag');
 }
 
 /** Daily tally for the "what was done each day" table. Keys: rep (replies), like (reactions), skip, msg (Messenger replies), err. */
@@ -636,6 +672,12 @@ function sb_fbai_auto_run($force_page = '') {
                         $done[$cid] = time();
                         if (!empty($r['skip']) || '' === trim((string) ($r['reply'] ?? ''))) {
                             sb_fbai_day('skip');
+                            if (!empty($r['hold'])) {
+                                if (0 === strpos((string) $r['why'], 'অভিযোগ')) {
+                                    sb_fbai_flag($msg, (string) ($cm['from']['name'] ?? ''), (string) $r['why'], (string) $post['id'], $cid);
+                                }
+                                continue;
+                            }
                             if ($likes < 25) {
                                 $lk = sb_fbai_like($c, $cid, $tok, (string) $post['id']);
                                 if (true === $lk) {
