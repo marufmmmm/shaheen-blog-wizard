@@ -489,6 +489,8 @@ function sb_desk_message($m) {
                 sb_desk_say($m, "▶️ <b>ফেসবুক ভিডিও → ইউটিউব + ইনস্টাগ্রাম</b>\n" . implode("\n", $L) . ($n ? "\n\nAI ভিডিও দেখে শিরোনাম-বিবরণ-থাম্বনাইল বানিয়ে ইউটিউব চ্যানেলে ও ইনস্টাগ্রামে (রিল) দেবে। শেষ হলে এখানে জানাব।" : ''));
                 return;
             }
+            sb_desk_say($m, "▶️ ফেসবুক ভিডিওর লিংক পাইনি। <code>/yt</code> লিখে স্পেস দিয়ে লিংক দিন, অথবা শুধু লিংকটা পাঠান।");
+            return;
         }
         $newslink = !$s && '' === $cmd && !$fid && sb_desk_urls($text) && mb_strlen(trim(preg_replace('#https?://\S+#i', '', $text))) < 12;
         if (in_array($cmd, array('menu', 'help', 'cancel'), true) || ('' === $cmd && !$s && !$fid && !$newslink)) {

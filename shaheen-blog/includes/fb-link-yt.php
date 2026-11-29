@@ -97,8 +97,40 @@ function sb_fl_resolve($link) {
             $out['title'] = sb_fl_meta($h2, 'og:title');
         }
     }
+    // 3) the video belongs to one of our own Pages: ask Facebook directly with the Page token (works for private-looking share links too)
+    $dbg = array();
+    if ('' === $out['src'] && function_exists('sb_share_graph')) {
+        $ids = array();
+        foreach (array($link, $out['url'], isset($fin) ? $fin : '', isset($h2) ? '' : '') as $u) {
+            if ('' !== $u && preg_match('#(?:/videos/(?:[^/?]+/)?|/reels?/|[?&]v=|story_fbid=|/watch/?\?v=)(\d{8,})#', (string) $u, $mm)) {
+                $ids[$mm[1]] = 1;
+            }
+        }
+        $c   = sb_share_cfg();
+        $tks = array('' => 'main');
+        foreach ((array) get_option('sb_share_pages', array()) as $pid => $pg) {
+            if (!empty($pg['token'])) {
+                $tks[(string) $pg['token']] = (string) $pid;
+            }
+        }
+        $dbg[] = 'id: ' . ($ids ? implode(',', array_keys($ids)) : 'none') . ' | url: ' . mb_substr((string) $out['url'], 0, 90);
+        foreach (array_keys($ids) as $vid) {
+            foreach ($tks as $tk => $nm) {
+                $v = sb_share_graph($c, (string) $vid, array('fields' => 'source,length,picture,title,description'), (string) $tk);
+                if (!is_wp_error($v) && !empty($v['source'])) {
+                    $out['src'] = (string) $v['source'];
+                    $out['how'] = 'graph:' . $nm;
+                    $out['img'] = $out['img'] ?: (string) ($v['picture'] ?? '');
+                    $out['desc'] = $out['desc'] ?: (string) ($v['description'] ?? '');
+                    $out['title'] = $out['title'] ?: (string) ($v['title'] ?? '');
+                    break 2;
+                }
+                $dbg[] = $nm . ': ' . (is_wp_error($v) ? mb_substr($v->get_error_message(), 0, 80) : 'no source');
+            }
+        }
+    }
     if ('' === $out['src']) {
-        return new WP_Error('sb_fl', 'ভিডিওর ফাইল পাওয়া যায়নি। লিংকটা পাবলিক ভিডিওর কি না দেখুন (ক্লোজড বা প্রাইভেট হলে সাইট দেখতে পায় না)।');
+        return new WP_Error('sb_fl', ($dbg ? '[' . implode(' ; ', $dbg) . '] ' : '') . 'ভিডিওর ফাইল পাওয়া যায়নি। লিংকটা পাবলিক ভিডিওর কি না দেখুন (ক্লোজড বা প্রাইভেট হলে সাইট দেখতে পায় না)।');
     }
     return $out;
 }
