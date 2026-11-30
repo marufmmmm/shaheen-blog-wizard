@@ -27,7 +27,9 @@ function sb_fbai_social_reason($t) {
     if (preg_match($q, $t)) {
         return '';
     }
-    return mb_strlen($plain) < 90 ? 'ধন্যবাদ/দোয়া/প্রশংসা ধরনের কমেন্ট' : '';
+    // only a comment that really reads as praise/thanks/prayer is skipped; anything else short (e.g. "Natore", "Sirajganj sakhar ta den") goes to the AI
+    $praise = '/congrat|alhamdulill|mashallah|masha\s?allah|mashaallah|\bnice\b|\bgreat\b|\bgood\b|\bthanks?\b|jazak|barakall|\bamin\b|\bameen\b|well\s?done|proud|best\s?wish|অভিনন্দন|শুভেচ্ছা|শুভ\s?কামনা|মাশা\s?আল্লাহ|মাশাআল্লাহ|আলহামদুলিল্লাহ|আলহামদুলিল্লাহ|ধন্যবাদ|দোয়া|দু\'?আ|সুন্দর|অসাধারণ|দারুণ|দারুন|জাযাকাল্লাহ|জাজাকাল্লাহ|বারাকাল্লাহ|আমিন|চমৎকার|গর্বিত|সফল|ভালো\s?থাকুন|শুভ\s?হোক|কনগ্র|কংগ্র/iu';
+    return (mb_strlen($plain) < 90 && preg_match($praise, $t)) ? 'ধন্যবাদ/দোয়া/প্রশংসা ধরনের কমেন্ট' : '';
 }
 
 function sb_fbai_tokens($s) {
