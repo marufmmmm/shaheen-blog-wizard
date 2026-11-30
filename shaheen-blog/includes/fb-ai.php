@@ -791,7 +791,7 @@ add_action('wp_ajax_sb_fbai_runnow', function () {
     if (time() - (int) get_transient('sb_fbai_auto_lock') < 120) {   // lock holds its start time; an older one is stale (a killed run)
         wp_send_json_error('একটি চালানো এখনই চলছে, ১ মিনিট পরে আবার চাপুন।');
     }
-    sb_fbai_auto_run();
+    sb_fbai_auto_run('', true);
     $lr = (array) get_option('sb_fbai_auto_last', array());
     wp_send_json_success('দেখা শেষ · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . (string) $lr['err'] : ''));
 });
@@ -901,7 +901,7 @@ function sb_fbai_skiplog($msg, $name, $why) {
     update_option('sb_fbai_skips', array_slice($l, 0, 40), false);
 }
 
-function sb_fbai_auto_run($force_page = '') {
+function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual button — look at every post with comments, not only posts whose comment count grew
     if (!(int) get_option('sb_fbai_auto_c', 0) && !(int) get_option('sb_fbai_auto_m', 0)) {
         return;
     }
@@ -946,7 +946,8 @@ function sb_fbai_auto_run($force_page = '') {
                     $pcount = (int) ($post['comments']['summary']['total_count'] ?? 0);
                     $pkey   = (string) $post['id'];
                     $first  = !isset($cc[$pkey]);
-                    $grew   = $first ? ($pcount > 0 && strtotime((string) ($post['created_time'] ?? '')) > time() - 7 * DAY_IN_SECONDS) : ($pcount > (int) $cc[$pkey]);
+                    $recent = $pcount > 0 && strtotime((string) ($post['created_time'] ?? '')) > time() - 7 * DAY_IN_SECONDS;
+                    $grew   = ($all || $first) ? ($recent || (!$first && $pcount > (int) $cc[$pkey])) : ($pcount > (int) $cc[$pkey]);
                     $oldc      = $cc[$pkey] ?? 0;
                     $cc[$pkey] = $pcount;
                     $cut       = false;
