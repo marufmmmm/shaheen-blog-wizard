@@ -457,7 +457,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
         return array('skip' => true, 'why' => $hold, 'hold' => true);
     }
     $why = sb_fbai_social_reason($msg);
-    if ('' !== $why && 'শুধু ইমোজি/স্টিকার' === $why) {   // emoji only: a like is enough; thanks / praise now get a short written reply too
+    if ('' !== $why && (!$dm || 'শুধু ইমোজি/স্টিকার' === $why)) {   // comments of thanks / praise / emoji: a like is enough
         return array('skip' => true, 'why' => $why);
     }
     $c   = sb_share_cfg();
@@ -680,7 +680,7 @@ function sb_page_fbmemory() {
             <b>🤖 অটো উত্তর (আপনি না দেখলেও AI নিজে পাঠাবে)</b>
             <p style="margin:6px 0"><label><input type="checkbox" id="fa-c" <?php checked((int) get_option('sb_fbai_auto_c', 0), 1); ?>> কমেন্টের উত্তর নিজে দেবে</label><br>
             <label><input type="checkbox" id="fa-m" <?php checked((int) get_option('sb_fbai_auto_m', 0), 1); ?>> মেসেঞ্জার মেসেজের উত্তর নিজে দেবে (২৪ ঘণ্টার মধ্যের মেসেজ)</label></p>
-            <p class="description" style="margin:0">প্রতি ১ ঘণ্টায় একবার সব নতুন কমেন্ট/মেসেজ দেখে (ধন্যবাদ/শুভেচ্ছার কমেন্টে ছোট উত্তর ও লাইক, শুধু ইমোজিতে লাইক)। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
+            <p class="description" style="margin:0">প্রতি ১ ঘণ্টায় একবার গত ২৪ ঘণ্টার সব নতুন কমেন্ট/মেসেজ দেখে (নতুনগুলো আগে; ধন্যবাদ/শুভেচ্ছা/ইমোজিতে শুধু লাইক)। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
             <?php $lr = (array) get_option('sb_fbai_auto_last', array()); if ($lr) { echo '<br>সর্বশেষ চালানো: ' . esc_html(wp_date('d M, H:i', (int) ($lr['t'] ?? 0))) . ' · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . esc_html((string) $lr['err']) : ''); } ?></p>
             <p style="margin:6px 0"><b>উত্তর লেখার AI:</b> <select id="fa-model"><?php $cm = (string) get_option('sb_fbai_model', 'gpt-terra'); foreach (array('gpt-terra' => 'GPT Terra (সাশ্রয়ী, ডিফল্ট)', 'sonnet55' => 'Claude Sonnet 5.5 (বাংলায় ভালো, ২× খরচ)', 'opus' => 'Claude Opus (৪× খরচ)', 'gpt-astra' => 'GPT-6 Astra (সবচেয়ে দামি, ১০× খরচ)') as $k => $l) { echo '<option value="' . esc_attr($k) . '"' . selected($cm, $k, false) . '>' . esc_html($l) . '</option>'; } ?></select> <span id="fa-model2" class="description"></span></p>
             <p style="margin:6px 0 0"><button type="button" class="button" id="fa-now">🔄 এখনই নতুন কমেন্ট দেখুন ও উত্তর দিন</button> <span id="fa-now2" class="description"><?php $nx = wp_next_scheduled('sb_fbai_auto_tick'); echo $nx ? 'পরের স্বয়ংক্রিয় চালানো: ' . esc_html(wp_date('H:i', $nx)) : ''; ?></span></p>
@@ -691,7 +691,7 @@ function sb_page_fbmemory() {
             <table class="widefat striped" style="margin-top:6px"><thead><tr><th>তারিখ</th><th>কমেন্টে উত্তর</th><th>মেসেঞ্জারে উত্তর</th><th>👍 লাইক</th><th>উত্তর লাগেনি</th><th>🚩 ফ্ল্যাগ</th><th>সমস্যা</th></tr></thead><tbody>
             <?php foreach (array_slice($dl, 0, 30, true) as $dk => $dv) { echo '<tr><td>' . esc_html($dk) . '</td><td>' . (int) ($dv['rep'] ?? 0) . '</td><td>' . (int) ($dv['msg'] ?? 0) . '</td><td>' . (int) ($dv['like'] ?? 0) . '</td><td>' . (int) ($dv['skip'] ?? 0) . '</td><td>' . (int) ($dv['flag'] ?? 0) . '</td><td>' . ((int) ($dv['err'] ?? 0) ? '⚠ ' . (int) $dv['err'] . ' · ' . esc_html((string) ($dv['note'] ?? '')) : '—') . '</td></tr>'; } if (!$dl) { echo '<tr><td colspan="7">এখনো কিছু হয়নি।</td></tr>'; } ?>
             </tbody></table>
-            <p class="description" style="margin:6px 0 0">শুধু ইমোজি কমেন্টে উত্তর লেখা হয় না (লাইক দেওয়া হয়); পেজ থেকে 👍 লাইক দেওয়া হয়, প্রতি পোস্টে সর্বোচ্চ ৫০টি। প্রশ্ন থাকলে উত্তর যায়। (ফেসবুকের API শুধু 👍 লাইক দিতে দেয়, ❤️/🤗 নয়।)</p>
+            <p class="description" style="margin:6px 0 0">ধন্যবাদ/মাশাআল্লাহ/ইমোজি কমেন্টে উত্তর লেখা হয় না (লাইক দেওয়া হয়); পেজ থেকে 👍 লাইক দেওয়া হয়, প্রতি পোস্টে সর্বোচ্চ ৫০টি। প্রশ্ন থাকলে উত্তর যায়। (ফেসবুকের API শুধু 👍 লাইক দিতে দেয়, ❤️/🤗 নয়।)</p>
         </details>
         <?php $sk = (array) get_option('sb_fbai_skips', array()); if ($sk) { ?>
         <details style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>🚫 যে কমেন্টে উত্তর লেখা হয়নি (কারণসহ) — <?php echo (int) count($sk); ?></b></summary>
@@ -901,7 +901,7 @@ function sb_fbai_auto_run($force_page = '') {
     @set_time_limit(0);
     $t0 = time();
     $c     = sb_share_cfg();
-    $since = min((int) get_option('sb_fbai_auto_since', time()), time() - 3 * DAY_IN_SECONDS);   // also comments of the last 3 days that were never answered
+    $since = max((int) get_option('sb_fbai_auto_since', time()) - 1, time() - DAY_IN_SECONDS);   // the last 24 hours, newest first (what was already answered is skipped)
     $done  = (array) get_option('sb_fbai_auto_done', array());
     $sent  = 0;
     $likes = 0;
@@ -915,12 +915,26 @@ function sb_fbai_auto_run($force_page = '') {
             continue;
         }
         if ((int) get_option('sb_fbai_auto_c', 0) && $sent < $max) {
-            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.limit(100).order(reverse_chronological){id,message,from,created_time,comments.limit(5){from}}', 'limit' => 25), $tok);
+            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time', 'limit' => 30), $tok);
             if (is_wp_error($p)) {
                 $err = 'কমেন্ট: ' . $p->get_error_message();
             } else {
                 foreach ((array) ($p['data'] ?? array()) as $post) {
-                    foreach (array_reverse((array) ($post['comments']['data'] ?? array())) as $cm) {
+                    // only the comments that arrived since the window start, newest first, every page: a busy post can have far more than 100 new ones
+                    $new   = array();
+                    $after = '';
+                    for ($pg_i = 0; $pg_i < 15; $pg_i++) {
+                        $a = array('fields' => 'id,message,from,created_time,comments.limit(5){from}', 'filter' => 'toplevel', 'order' => 'reverse_chronological', 'since' => $since, 'limit' => 100);
+                        if ('' !== $after) { $a['after'] = $after; }
+                        $cp = sb_share_graph($c, (string) $post['id'] . '/comments', $a, $tok);
+                        if (is_wp_error($cp)) { $err = 'কমেন্ট: ' . $cp->get_error_message(); break; }
+                        foreach ((array) ($cp['data'] ?? array()) as $x) { $new[] = $x; }
+                        $lastx = end($cp['data']);
+                        if ($lastx && strtotime((string) ($lastx['created_time'] ?? '')) < $since) { break; }   // reached comments older than the window
+                        $after = (string) ($cp['paging']['cursors']['after'] ?? '');
+                        if ('' === $after || empty($cp['paging']['next'])) { break; }
+                    }
+                    foreach ($new as $cm) {
                         $cid = (string) ($cm['id'] ?? '');
                         if ('' === $cid || isset($done[$cid])) {
                             continue;
@@ -980,12 +994,6 @@ function sb_fbai_auto_run($force_page = '') {
                             continue;
                         }
                         $sent++;
-                        if ('' !== sb_fbai_social_reason($msg) && $likes < 60) {   // thanks / praise: a like as well as the answer
-                            $lk2 = sb_fbai_like($c, $cid, $tok, (string) $post['id']);
-                            if (true === $lk2) {
-                                $likes++;
-                            }
-                        }
                         sleep(mt_rand(3, 8));   // not a burst of replies
                         sb_fbai_day('rep');
                         sb_fbai_auto_log($msg, (string) $r['reply'], $r, (string) $post['id'], $cid, (string) ($cm['from']['name'] ?? ''), (string) ($w['id'] ?? ''), $pid);
