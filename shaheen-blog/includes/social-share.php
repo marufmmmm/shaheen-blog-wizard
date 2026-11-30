@@ -326,6 +326,9 @@ function sb_share_bill($real, $model, $feature = 'share_ai') {
     if ($real > 0 && function_exists('sb_ledger_add')) {
         $GLOBALS['sb_ledger_model'] = $model;
         $mult = 'share_vid' === $feature ? SB_SHARE_VID_MULT : SB_SHARE_MULT;
+        if (!empty($GLOBALS['sb_share_feat'])) {   // another part of the site (e.g. the notice PDF reader) names its own bill line
+            $feature = (string) $GLOBALS['sb_share_feat'];
+        }
         sb_ledger_add(0, $feature, max(1, (int) ceil($real * $mult / sb_unit_billed())), 0, $real);
     }
 }

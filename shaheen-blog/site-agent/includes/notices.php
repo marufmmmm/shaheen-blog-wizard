@@ -413,8 +413,9 @@ function csa_sn_pdf_read( $url, $branch = '' ) {
 	$naming = ( $brand ? ' Always call the organisation exactly "' . $brand . '" (never just শাহীন or শাহীন স্কুল).' : '' ) . ( '' !== $branch ? ' The branch is named exactly "' . $branch . '" (copy this spelling; write it as "' . ( $brand ? $brand . ', ' : '' ) . $branch . '").' : '' );
 	$sys = 'You read a notice PDF of a Bangladeshi school network (Bangla or English) so that a web page can describe it. Return ONLY JSON: {"summary":"2-3 plain Bangla sentences saying what the document is and the one thing the reader should do or look for (for a result: that the result is published and how to find the roll); never invent","facts":[{"l":"short Bangla label such as পরীক্ষার তারিখ, ফলাফল প্রকাশের তারিখ, ভাইভার সময়, আবেদনের শেষ তারিখ, পরবর্তী ধাপ","v":"value exactly as written"}],"phones":["numbers exactly as written"]}. At most 5 facts, only ones written in the document; empty list when none. Never invent dates, numbers, names.' . $naming;
 	$GLOBALS['sb_mult_force'] = 1.5;   // PDF reading is billed at real cost x 1.5
+	$GLOBALS['sb_share_feat'] = 'notice_pdf';
 	$r   = sb_share_gemini( $c, $sys, 'Read this notice PDF.', $tmp, false, 'application/pdf' );
-	unset( $GLOBALS['sb_mult_force'] );
+	unset( $GLOBALS['sb_mult_force'], $GLOBALS['sb_share_feat'] );
 	@unlink( $tmp );
 	if ( ! is_array( $r ) ) {
 		return null;
@@ -2383,8 +2384,9 @@ function csa_sn_file_text( $src ) {
 		} else {
 			$sys = 'Copy ALL the text of this PDF exactly as written, in reading order. Bangla and English. Do NOT summarize, translate, fix or leave anything out; keep every number, date, name, phone number and punctuation exactly. Tables: one row per line as "column1 | column2 | ...". Keep headings as their own lines. Return ONLY JSON: {"text":"..."}';
 			$GLOBALS['sb_mult_force'] = 1.5;
+			$GLOBALS['sb_share_feat'] = 'notice_pdf';
 			$r = sb_share_gemini( $c, $sys, 'Copy this PDF word for word.', $path, false, 'application/pdf' );
-			unset( $GLOBALS['sb_mult_force'] );
+			unset( $GLOBALS['sb_mult_force'], $GLOBALS['sb_share_feat'] );
 			$out = is_array( $r ) && ! empty( $r['text'] ) ? trim( (string) $r['text'] ) : new WP_Error( 'sn_f', 'PDF থেকে লেখা পাওয়া যায়নি (ছবির মতো স্ক্যান হলে পোস্টার-ছবি হিসেবে দিন)।' );
 		}
 	}
