@@ -1318,14 +1318,45 @@ function csa_sn_sum_run( $d ) {
 			}
 		}
 	}
+	$tot = array();
 	foreach ( $d['blocks'] as $b ) {   // the top of each merit list, so the report can name real people and schools
 		$lists = 'classes' === ( $b['t'] ?? '' ) ? array_map( function ( $it ) { return array( $it['label'] ?? '', $it['body'] ?? '' ); }, (array) ( $b['items'] ?? array() ) ) : ( 'table' === ( $b['t'] ?? '' ) ? array( array( '', $b['body'] ?? '' ) ) : array() );
 		foreach ( $lists as $li ) {
 			$ln = csa_sn_lines( $li[1] );
 			if ( count( $ln ) > 1 ) {
+				$hd = array_map( 'trim', explode( ' | ', $ln[0] ) );
+				$gc = -1;
+				foreach ( $hd as $hi => $hv ) {
+					if ( preg_match( '/গ্রেড|ক্যাটাগরি|ধরন|শ্রেণিবিভাগ/u', $hv ) ) {
+						$gc = $hi;
+					}
+				}
+				if ( $gc >= 0 ) {   // counted by code from a real grade column, never by the AI
+					$cnt = array();
+					foreach ( array_slice( $ln, 1 ) as $row ) {
+						$cells = array_map( 'trim', explode( ' | ', $row ) );
+						$gv    = $cells[ $gc ] ?? '';
+						if ( '' !== $gv ) {
+							$cnt[ $gv ] = ( $cnt[ $gv ] ?? 0 ) + 1;
+							$tot[ $gv ] = ( $tot[ $gv ] ?? 0 ) + 1;
+						}
+					}
+					$parts = array();
+					foreach ( $cnt as $gk => $gn ) {
+						$parts[] = $gk . ' ' . $gn . ' জন';
+					}
+					$facts[] = 'Grade counts' . ( '' !== $li[0] ? ' for ' . $li[0] : '' ) . ' (counted from the list): ' . implode( ', ', $parts );
+				}
 				$facts[] = 'Merit list ' . $li[0] . ' (columns: ' . $ln[0] . ') first rows: ' . implode( ' // ', array_slice( $ln, 1, 4 ) ) . '; total ' . ( count( $ln ) - 1 );
 			}
 		}
+	}
+	if ( ! empty( $tot ) && count( $tot ) > 0 ) {
+		$tp = array();
+		foreach ( $tot as $gk => $gn ) {
+			$tp[] = $gk . ' ' . $gn . ' জন';
+		}
+		$facts[] = 'Grade counts in total, all classes together (counted from the lists): ' . implode( ', ', $tp );
 	}
 	$norm_n = function ( $t ) { return (int) strtr( preg_replace( '/[^\d০-৯]/u', '', (string) $t ), array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) ); };
 	foreach ( $facts as $fi => $ft0 ) {   // a Shaheen count of 5 or fewer is never mentioned in a public text
