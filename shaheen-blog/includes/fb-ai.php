@@ -915,11 +915,22 @@ function sb_fbai_auto_run($force_page = '') {
             continue;
         }
         if ((int) get_option('sb_fbai_auto_c', 0) && $sent < $max) {
-            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time', 'limit' => 30), $tok);
+            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.filter(toplevel).limit(0).summary(true)', 'limit' => 100), $tok);   // 100 latest posts with only their comment COUNT (cheap)
             if (is_wp_error($p)) {
                 $err = 'কমেন্ট: ' . $p->get_error_message();
             } else {
+                $cc = (array) get_option('sb_fbai_cc', array());   // comment count seen last time, per post
                 foreach ((array) ($p['data'] ?? array()) as $post) {
+                    $pcount = (int) ($post['comments']['summary']['total_count'] ?? 0);
+                    $pkey   = (string) $post['id'];
+                    $first  = !isset($cc[$pkey]);
+                    $grew   = $first ? ($pcount > 0 && strtotime((string) ($post['created_time'] ?? '')) > time() - 7 * DAY_IN_SECONDS) : ($pcount > (int) $cc[$pkey]);
+                    $oldc      = $cc[$pkey] ?? 0;
+                    $cc[$pkey] = $pcount;
+                    $cut       = false;
+                    if (!$grew) {
+                        continue;   // an old post nobody commented on since the last run: not even asked for its comments
+                    }
                     // only the comments that arrived since the window start, newest first, every page: a busy post can have far more than 100 new ones
                     $new   = array();
                     $after = '';
@@ -959,11 +970,13 @@ function sb_fbai_auto_run($force_page = '') {
                             continue;
                         }
                         if ($sent >= $max || time() - $t0 > 1500) {
+                            $cut = true;
                             continue;   // out of time/quota: the rest waits for the next run
                         }
                         $r = sb_fbai_compose($tok, (string) $post['id'], mb_substr($msg, 0, 1000), 'comment');
                         if (is_wp_error($r)) {
                             $err = $r->get_error_message();
+                            $cut = true;
                             continue;   // try again next time
                         }
                         $done[$cid] = time();
@@ -991,6 +1004,7 @@ function sb_fbai_auto_run($force_page = '') {
                         if (is_wp_error($w)) {
                             $err = 'উত্তর পোস্ট হয়নি: ' . $w->get_error_message();
                             unset($done[$cid]);   // not posted: it must be tried again next time
+                            $cut = true;
                             continue;
                         }
                         $sent++;
@@ -998,7 +1012,11 @@ function sb_fbai_auto_run($force_page = '') {
                         sb_fbai_day('rep');
                         sb_fbai_auto_log($msg, (string) $r['reply'], $r, (string) $post['id'], $cid, (string) ($cm['from']['name'] ?? ''), (string) ($w['id'] ?? ''), $pid);
                     }
+                    if ($cut) {
+                        $cc[$pkey] = (int) $oldc;   // not all answered: look at this post again next run
+                    }
                 }
+                update_option('sb_fbai_cc', array_slice($cc, -400, null, true), false);
             }
         }
         if ((int) get_option('sb_fbai_auto_m', 0) && $sent < $max) {
