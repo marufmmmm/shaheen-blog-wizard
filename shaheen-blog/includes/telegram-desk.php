@@ -177,6 +177,20 @@ function sb_desk_stkey($m) {
     return 'sb_desk_st_' . md5((string) $m['chat']['id']);
 }
 
+/** A cancelled notice: the files sent for it are not needed, delete them from the server. */
+function sb_desk_purge_files($s) {
+    if (!$s || 'notice' !== ($s['flow'] ?? '')) {
+        return;
+    }
+    $d   = (array) ($s['d'] ?? array());
+    $ids = array_merge((array) ($d['aids'] ?? array()), (array) ($d['word'] ?? array()), !empty($d['pdf_aid']) ? array($d['pdf_aid']) : array());
+    foreach (array_unique(array_map('intval', $ids)) as $i) {
+        if ($i && 'attachment' === get_post_type($i)) {
+            wp_delete_attachment($i, true);
+        }
+    }
+}
+
 function sb_desk_state($m) {
     $s = get_option(sb_desk_stkey($m), array());
     if (!is_array($s) || empty($s['flow']) || (int) ($s['t'] ?? 0) < time() - 30 * MINUTE_IN_SECONDS) {
@@ -236,7 +250,7 @@ function sb_desk_steps($flow, $d) {
         return array('links', 'confirm');
     }
     if ('notice' === $flow) {
-        return array_merge(array('type', 'details'), !empty($d['pdf_aid']) ? array('pdftext') : array(), array('card', 'confirm'));
+        return array_merge(array('type', 'details'), !empty($d['pdf_aid']) ? array('pdftext') : array(), array('pic', 'card', 'confirm'));
     }
     $pic = array('image');
     if ('pick' === ($d['imgmode'] ?? '')) {
@@ -360,11 +374,21 @@ function sb_desk_ask($m, $s) {
         case 'branch':
             return sb_desk_say($m, "📍 <b>Which branch or place?</b> (e.g. Madaripur branch)\nType it, or let the AI take it from the notice.", array(array(sb_desk_btn('🤖 AI decides / for everyone', 'skip'), $x)));
         case 'details':
-            $n = count($s['d']['aids'] ?? array());
+            $n  = count($s['d']['aids'] ?? array());
             $tl = ($s['d']['type'] ?? '') !== '' ? (csa_sn_opt('types')[$s['d']['type']]['label'] ?? '') : 'General';
-            return sb_desk_say($m, "📝 <b>" . esc_html($tl) . " notice</b>\nStep 1: Copy the list below.\nStep 2: Fill it in and send it as one message.\n\n" . sb_desk_template($s['d']['type'] ?? '') . ($n ? "\n\n✅ Received so far: " . $n . ' picture(s)' . (!empty($s['d']['text']) ? ' and your text' : '') : ''), array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
+            $got = array();
+            if ($n) { $got[] = $n . ' picture(s)'; }
+            if (!empty($s['d']['pdf_aid'])) { $got[] = 'PDF'; }
+            if (!empty($s['d']['word'])) { $got[] = count($s['d']['word']) . ' Word file(s)'; }
+            if (!empty($s['d']['text'])) { $got[] = 'text'; }
+            return sb_desk_say($m, "📝 <b>" . esc_html($tl) . " notice — send me the material</b>\n\n<b>You can send any of these, in any mix, one after another:</b>\n• ✍️ Text (a Facebook post, or the notice words)\n• 🖼️ Poster picture(s): I read the words inside\n• 📄 PDF: I read it; you choose next whether the text and a download button go on the page\n• 📘 Word (.docx): the words and tables go on the page exactly (old Bijoy font is fixed to Unicode)\n\nWhen everything is sent, press <b>✅ Done</b>. Then I ask a few quick questions and show you a summary before anything is published.\n\n<i>Optional: this list helps if you type the text yourself:</i>\n" . sb_desk_template($s['d']['type'] ?? '') . ($got ? "\n\n✅ Received so far: " . implode(', ', $got) : ''), array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
         case 'pdftext':
-            return sb_desk_say($m, "📝 <b>Put the PDF's text on the page too?</b>\nThe words are copied exactly and shown as normal text (good for Google). The download button stays anyway.", array(array(sb_desk_btn('✅ Yes, show text too', 'pt:1'), sb_desk_btn('➡️ No, only the button', 'skip')), array($x)));
+            return sb_desk_say($m, "📄 <b>What should I do with your PDF?</b>\n• <b>Text + button</b>: the PDF's words are copied exactly onto the page (good for Google) and a download button is added. The file stays on the server.\n• <b>Text only</b>: same text on the page, but I delete the PDF from the server afterwards (saves space). No download button.\n• <b>Button only</b>: no text, just the download button.", array(array(sb_desk_btn('📝 Text + download button', 'pt:1')), array(sb_desk_btn('🗑 Text only (delete the PDF)', 'pt:2')), array(sb_desk_btn('⬇️ Button only', 'skip'), $x)));
+        case 'pic':
+            if (!empty($s['d']['aids'])) {
+                return sb_desk_say($m, "🖼️ <b>Your picture(s)</b>\n• <b>Show on the page</b>: the picture stays on the page.\n• <b>Only read it</b>: I read the words, then delete the picture from the server. The page gets one AI picture instead.", array(array(sb_desk_btn('🖼 Show on the page', 'skip'), sb_desk_btn('📖 Only read, then delete', 'pic:read')), array($x)));
+            }
+            return sb_desk_say($m, "🎨 <b>Picture for the notice page?</b>\nYou sent no picture. I can make one related AI picture (with alt text and SEO), or use none.", array(array(sb_desk_btn('🎨 AI picture', 'skip'), sb_desk_btn('🚫 No picture', 'pic:none')), array($x)));
         case 'card':
             $its = function_exists('sb_social_items') ? array_values(array_filter(sb_social_items(), function ($x) { return !empty($x['on']); })) : array();
             $sel = (array) ($s['d']['soc'] ?? array());
@@ -426,7 +450,16 @@ function sb_desk_ask($m, $s) {
             }
             if ('notice' === $s['flow']) {
                 $tl = ($d['type'] ?? '') !== '' ? (csa_sn_opt('types')[$d['type']]['label'] ?? $d['type']) : 'General';
-                $sum = "📢 <b>Notice</b>\nType: " . esc_html($tl) . "\nPictures: " . count($d['aids'] ?? array()) . "; PDF: " . (!empty($d['pdf_aid']) ? 'yes' : 'no') . "; Text: " . (!empty($d['text']) ? mb_strlen($d['text']) . ' characters' : 'none') . "\n\nThe AI will arrange the dates, links and rules neatly. The phone numbers come from the branch page." . (empty($d['aids']) ? "\n🎨 No picture sent, so the AI will make one related picture (with alt text and SEO)." : '');
+                $ln = array();
+                if (!empty($d['aids'])) { $ln[] = '🖼️ ' . count($d['aids']) . ' picture(s): the AI reads the words inside; ' . (!empty($d['pic_read']) ? 'then the picture is deleted from the server' : 'the picture is shown on the page'); }
+                if (!empty($d['pdf_aid'])) { $ln[] = '📄 PDF: ' . (!empty($d['pdftext']) ? 'text copied onto the page' : 'no text on the page') . '; ' . (!empty($d['pdf_del']) ? 'file deleted afterwards, no download button' : 'download button added'); }
+                if (!empty($d['word'])) { $ln[] = '📘 ' . count($d['word']) . ' Word file(s): words and tables go onto the page; the file is deleted afterwards'; }
+                if (!empty($d['text']) && empty($d['word'])) { $ln[] = '✍️ Your text: ' . mb_strlen($d['text']) . ' characters, arranged into cards, rules and notes'; }
+                $pic_ai = (empty($d['aids']) || !empty($d['pic_read'])) && (!isset($d['ai_img']) || $d['ai_img']);
+                $ln[] = $pic_ai ? '🎨 One related AI picture will be made (with alt text and SEO)' : (empty($d['aids']) ? '🚫 No picture' : '');
+                $ln[] = !empty($d['soc']) ? '📘 Facebook/social card: ' . count($d['soc']) . ' selected' : '📘 No social card';
+                $ln[] = '📞 Phone numbers come from the branch page';
+                $sum = "📢 <b>Notice — summary</b>\nType: " . esc_html($tl) . "\n\n" . implode("\n", array_filter($ln));
             } else {
                 $bm = array('ai' => 'AI writes it all', 'desc' => 'AI from your description', 'paste' => 'Your own text', 'rewrite' => 'Rewrite of the text you pasted');
                 if (!empty($d['rewrite'])) {
@@ -575,6 +608,7 @@ function sb_desk_message($m) {
             if ('help' === $cmd) {
                 sb_desk_say($m, sb_desk_help());
             } elseif ('cancel' === $cmd) {
+                sb_desk_purge_files($s);
                 sb_desk_clear($m);
                 sb_desk_say($m, 'Cancelled ✓');
             } else {
@@ -729,6 +763,7 @@ function sb_desk_step($m, $in) {
         return;
     }
     if ('cancel' === $cb) {
+        sb_desk_purge_files($s);
         sb_desk_clear($m);
         sb_desk_unlock($lock);
         sb_desk_say($m, 'Cancelled ✓ (start again with /menu)');
@@ -808,6 +843,7 @@ function sb_desk_step($m, $in) {
                         sb_desk_say($m, '⚠️ ' . esc_html($wt->get_error_message()));
                     } else {
                         $d['text'] = trim(($d['text'] ?? '') . "\n" . $wt);
+                        $d['word'] = array_values(array_unique(array_merge((array) ($d['word'] ?? array()), array((int) $in['file']))));
                     }
                 } else {
                     $d['pdf_aid'] = (int) $in['file'];
@@ -828,13 +864,13 @@ function sb_desk_step($m, $in) {
                 if ($now && count($now['d']['aids'] ?? array()) === count($d2['aids'] ?? array()) && ($now['d']['pdf_aid'] ?? 0) === ($d2['pdf_aid'] ?? 0) && ($now['d']['text'] ?? '') === ($d2['text'] ?? '') && empty($now['ack'])) {
                     $now['ack'] = 1;
                     sb_desk_save($m, $now);
-                    sb_desk_say($m, '👍 Got it (' . count($d2['aids']) . ' picture(s)' . (!empty($d2['pdf_aid']) ? ', PDF' : '') . (!empty($d2['text']) ? ', text' : '') . '). Send more if you have it. If not, press "✅ Done".', array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
+                    sb_desk_say($m, '👍 Got it (' . count($d2['aids']) . ' picture(s)' . (!empty($d2['pdf_aid']) ? ', PDF' : '') . (!empty($d2['word']) ? ', Word' : '') . (!empty($d2['text']) ? ', text' : '') . '). Send more if you have it. If not, press "✅ Done".', array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
                     $now['ack'] = 0;
                     sb_desk_save($m, $now);
                 }
                 return;
             }
-            if (!$d['aids'] && empty($d['pdf_aid']) && '' === trim((string) ($d['text'] ?? ''))) {
+            if (!$d['aids'] && empty($d['pdf_aid']) && empty($d['word']) && '' === trim((string) ($d['text'] ?? ''))) {
                 $stay = true;
                 sb_desk_say($m, 'You sent nothing — send the filled list, or a picture/PDF.');
             }
@@ -842,7 +878,25 @@ function sb_desk_step($m, $in) {
         case 'pdftext':
             if ('pt:1' === $cb) {
                 $d['pdftext'] = 1;
-            } elseif ('skip' !== $cb) {
+                unset($d['pdf_del']);
+            } elseif ('pt:2' === $cb) {
+                $d['pdftext'] = 1;
+                $d['pdf_del'] = 1;
+            } elseif ('skip' === $cb) {
+                unset($d['pdftext'], $d['pdf_del']);
+            } else {
+                $stay = true;
+            }
+            break;
+        case 'pic':
+            if ('pic:read' === $cb) {
+                $d['pic_read'] = 1;
+            } elseif ('pic:none' === $cb) {
+                $d['ai_img'] = 0;
+            } elseif ('skip' === $cb) {
+                unset($d['pic_read']);
+                $d['ai_img'] = 1;
+            } else {
                 $stay = true;
             }
             break;
@@ -2090,6 +2144,11 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
     if (is_wp_error($r)) {
         return $r;
     }
+    $read_aids = array();
+    if (!empty($o['pic_read']) && $aids) {   // the pictures were only to be read: they will not go on the page and are deleted at the end
+        $read_aids = array_map('intval', $aids);
+        $aids      = array();
+    }
     $types  = csa_sn_opt('types');
     $type   = isset($r['type']) && isset($types[$r['type']]) ? $r['type'] : '';
     if (!empty($o['type']) && isset($types[$o['type']])) {
@@ -2166,7 +2225,7 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
         }
     }
     $pdf = !empty($o['pdf_aid']) ? wp_get_attachment_url((int) $o['pdf_aid']) : (!empty($o['pdf_url']) ? $o['pdf_url'] : '');
-    if ($pdf) {
+    if ($pdf && empty($o['pdf_del'])) {
         $btn[] = array('label' => 'PDF ডাউনলোড করুন', 'url' => $pdf, 'kind' => 'pdf');
     }
     $gform = '';
@@ -2186,6 +2245,14 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
     foreach (array(!empty($o['pdftext']) ? (int) ($o['pdf_aid'] ?? 0) : 0) as $faid) {   // the file's own words on the page
         if ($faid && function_exists('csa_sn_file_text')) {
             $raw = csa_sn_file_text($faid);
+            if (!is_wp_error($raw)) {
+                $blocks = array_merge($blocks, csa_sn_text_blocks($raw));
+            }
+        }
+    }
+    foreach ((array) ($o['word'] ?? array()) as $waid) {   // Word files: exact words and tables on the page
+        if ((int) $waid && function_exists('csa_sn_file_text')) {
+            $raw = csa_sn_file_text((int) $waid);
             if (!is_wp_error($raw)) {
                 $blocks = array_merge($blocks, csa_sn_text_blocks($raw));
             }
@@ -2259,6 +2326,17 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
     }
     if (function_exists('csa_seo_set') && function_exists('csa_seo_plugin') && csa_seo_plugin()) {
         csa_seo_set($id, array('title' => $d['seo_t'], 'description' => $d['seo_d'], 'keyword' => $d['seo_k']), 'Notice SEO');
+    }
+    // The heavy input files are not needed any more: delete what the page does not use.
+    $gone = array_map('intval', (array) ($o['word'] ?? array()));
+    if (!empty($o['pdf_del']) && !empty($o['pdf_aid'])) {
+        $gone[] = (int) $o['pdf_aid'];
+    }
+    $gone = array_unique(array_merge($gone, $read_aids));
+    foreach ($gone as $gid) {
+        if ($gid && 'attachment' === get_post_type($gid)) {
+            wp_delete_attachment($gid, true);
+        }
     }
     $url = 'publish' === $status ? get_permalink($id) : admin_url('post.php?post=' . $id . '&action=edit');
     return array('id' => $id, 'url' => $url, 'msg' => ('publish' === $status ? '✅ Notice published' : '📝 Notice saved as a draft (not published)') . ":\n<b>" . esc_html($title) . "</b>\n" . esc_url($url) . ($d['expiry'] ? "\nDeadline: " . esc_html($d['expiry']) : '') . "\n\n💡 The AI can misread things, so please double-check dates and numbers.");
