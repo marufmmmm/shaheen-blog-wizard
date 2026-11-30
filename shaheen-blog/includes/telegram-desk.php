@@ -244,7 +244,23 @@ function sb_desk_notice_read($text, $aids, $o) {
         }
         $text = trim((string) $text . "\n" . $pr['summary'] . "\n" . implode("\n", $facts));
     }
-    $r = csa_sn_ai_fill(mb_substr((string) $text, 0, 6000), $aids);   // a long list (a table) is not sent whole to the AI: it goes onto the page as it is
+    $for_ai = (string) $text;
+    if (mb_strlen($for_ai) > 6000) {   // keep every ordinary line (dates, rules, phones…); of a long table keep only the first rows: the whole table goes onto the page as it is
+        $out = array();
+        $tr  = 0;
+        foreach (preg_split('/\R/u', $for_ai) as $ln) {
+            if (false !== strpos($ln, ' | ')) {
+                if (++$tr > 6) {
+                    continue;
+                }
+            } else {
+                $tr = 0;
+            }
+            $out[] = $ln;
+        }
+        $for_ai = mb_substr(implode("\n", $out), 0, 14000);
+    }
+    $r = csa_sn_ai_fill($for_ai, $aids);
     if (is_wp_error($r)) {
         return $r;
     }
