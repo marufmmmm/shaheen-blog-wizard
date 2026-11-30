@@ -2188,31 +2188,55 @@ function csa_sn_fix_lines( $raw, $font_bijoy = false ) {
 	return trim( implode( "\n", $out ) );
 }
 
-/** Lines with " | " between cells -> table blocks (kept word for word, no AI). Returns array( blocks, remaining_text ). */
+/** Lines with " | " between cells -> table blocks (kept word for word, no AI). Messy Word tables are repaired: empty serial column dropped, a cell that fell onto its own line goes back to its row. Returns array( blocks, remaining_text ). */
 function csa_sn_table_split( $raw ) {
-	$lines  = preg_split( '/\R/u', (string) $raw );
+	$lines  = array_values( array_filter( array_map( 'trim', preg_split( '/\R/u', (string) $raw ) ), 'strlen' ) );
 	$blocks = array();
 	$rest   = array();
 	$i      = 0;
 	$n      = count( $lines );
 	while ( $i < $n ) {
-		if ( substr_count( $lines[ $i ], ' | ' ) >= 1 ) {
+		if ( substr_count( $lines[ $i ], ' | ' ) >= 1 || ( 0 === strpos( $lines[ $i ], '| ' ) ) ) {
 			$j    = $i;
 			$rows = array();
+			$nc   = 0;
 			while ( $j < $n ) {
-				$l = $lines[ $j ];
-				if ( substr_count( $l, ' | ' ) >= 1 ) {
-					$rows[] = array_map( 'trim', explode( ' | ', $l ) );
-				} elseif ( '' !== trim( $l ) && $rows && count( $rows[ count( $rows ) - 1 ] ) < count( $rows[0] ) && $j + 1 < $n && substr_count( $lines[ $j + 1 ], ' | ' ) >= 1 ) {
-					$rows[ count( $rows ) - 1 ][] = trim( $l );   // a cell that fell onto its own line
+				$l   = $lines[ $j ];
+				$sep = substr_count( $l, ' | ' ) >= 1 || 0 === strpos( $l, '| ' );
+				if ( $sep ) {
+					$cells = array_map( 'trim', explode( ' | ', preg_replace( '/^\|\s+/u', ' | ', $l ) ) );
+					if ( ! $rows ) {
+						$nc = count( $cells );
+					}
+					$rows[] = $cells;
+				} elseif ( $rows ) {
+					$last = count( $rows ) - 1;
+					$c    = count( $rows[ $last ] );
+					if ( $c < $nc ) {
+						$rows[ $last ][] = $l;   // the missing last cell fell onto its own line
+					} elseif ( '' === end( $rows[ $last ] ) ) {
+						$rows[ $last ][ $c - 1 ] = $l;
+					} else {
+						break;
+					}
 				} else {
 					break;
 				}
 				$j++;
 			}
 			if ( count( $rows ) >= 3 ) {
+				$first_empty = true;
+				foreach ( array_slice( $rows, 1 ) as $r ) {
+					if ( '' !== trim( (string) ( $r[0] ?? '' ) ) ) {
+						$first_empty = false;
+					}
+				}
 				$body = array();
-				foreach ( $rows as $r ) {
+				foreach ( $rows as $k => $r ) {
+					if ( $first_empty && $nc > 1 ) {
+						array_shift( $r );   // the serial column is empty in every row: drop it
+					}
+					$r      = array_slice( array_pad( $r, $nc - ( $first_empty && $nc > 1 ? 1 : 0 ), '' ), 0, $nc );
 					$body[] = implode( ' | ', $r );
 				}
 				$blocks[] = array( 't' => 'table', 'h' => '', 'body' => implode( "\n", $body ) );
