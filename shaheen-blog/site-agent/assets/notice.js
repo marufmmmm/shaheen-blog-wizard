@@ -97,17 +97,16 @@
 		inp.oninput = find;
 		paint();
 	}
-	var AIM = [];
+	var AIM = [], FILES = [];
 	function curModel() { var s = document.getElementById('sn-model'); return s ? s.value : (SN.model || ''); }
 	function draw() {
 		var t = typ();
 		var brList = '<datalist id="sn-brl">' + SN.branches.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist>';
-		app.innerHTML = '<div class="sn-ai"><b>✨ AI দিয়ে নোটিস বানান <span style="font-weight:400">— নিচের যেকোনো একটা উপায় বাছুন, AI নিচের ঘরগুলো নিজে পূরণ করে দেবে</span></b>' +
-			'<details style="margin:6px 0"><summary style="cursor:pointer;color:#2271b1">❓ এটা কীভাবে কাজ করে?</summary><ol style="margin:6px 0 0 18px"><li><b>লেখা থাকলে:</b> ফেসবুক পোস্ট বা নোটিশের লেখা ১ নম্বর ঘরে পেস্ট করুন, তারপর <i>"AI দিয়ে ঘর পূরণ করুন"</i> চাপুন।</li><li><b>পোস্টারের ছবি থাকলে:</b> ২ নম্বরে ছবি বাছুন, তারপর <i>"AI দিয়ে ঘর পূরণ করুন"</i> চাপুন। AI ছবির ভেতরের লেখা পড়ে ঘর পূরণ করবে। ছবিটা পেজে দেখাবে না; পেজে দেখাতে নিচে "পেজের অংশ"-এ "ছবি" যোগ করুন।</li><li><b>PDF বা Word ফাইল থাকলে:</b> ৩ নম্বরে ফাইল বাছুন। ফাইলের লেখা হুবহু পেজের নিচে "পেজের অংশ"-এ লেখা আকারে বসবে।</li></ol><p class="description" style="margin:6px 0 0">সব শেষে নিচের ঘরগুলো একবার মিলিয়ে নিন, তারপর প্রকাশ করুন।</p></details>' +
-			'<p style="margin:8px 0 2px"><b>১) 📝 লেখা পেস্ট করুন</b> <span class="description">(ফেসবুক পোস্ট বা নোটিশের লেখা)</span></p><textarea id="sn-aitx" rows="3" placeholder="এখানে লেখা পেস্ট করুন…"></textarea>' +
-			'<p style="margin:8px 0 2px"><b>২) 🖼 অথবা পোস্টারের ছবি দিন</b> <span class="description">(AI ছবির লেখা পড়বে; ছবি পেজে বসবে না)</span></p><button type="button" class="button" id="sn-aipic">🖼 ছবি বাছুন</button> <span id="sn-aipn">' + (AIM.length ? AIM.length + 'টা ছবি বাছা হয়েছে' : 'এখনও কোনো ছবি বাছা হয়নি') + '</span>' +
-			'<p style="margin:10px 0 2px"><button type="button" class="button button-primary" id="sn-aigo">✨ AI দিয়ে ঘর পূরণ করুন</button> <span class="description">(১ বা ২ নম্বর দেওয়ার পর চাপুন)</span> <span id="sn-aimsg"></span></p>' +
-			'<hr style="margin:10px 0"><p style="margin:4px 0"><b>৩) 📄 অথবা PDF / Word ফাইল দিন</b> <span class="description">(ফাইলের লেখা হুবহু পেজে লেখা আকারে বসবে)</span></p><button type="button" class="button" id="sn-f2t">📄 PDF বা Word ফাইল বাছুন</button> <span id="sn-f2tm" class="description">ফাইল বাছলেই কাজ শুরু হবে</span></div>' +
+		app.innerHTML = '<div class="sn-ai"><b>✨ AI দিয়ে নোটিস বানান</b> <span class="description">যা আছে তা দিন — লেখা, ছবি, PDF/Word — একটা, দুইটা বা তিনটাই একসাথে দেওয়া যায়। তারপর একটা বাটন চাপুন, AI নিচের ঘরগুলো নিজে পূরণ করবে।</span>' +
+			'<p style="margin:8px 0 2px"><b>📝 লেখা</b> <span class="description">(ঐচ্ছিক — ফেসবুক পোস্ট বা নোটিশের লেখা পেস্ট করুন)</span></p><textarea id="sn-aitx" rows="3" placeholder="এখানে লেখা পেস্ট করুন…"></textarea>' +
+			'<p style="margin:8px 0 2px"><b>🖼 পোস্টারের ছবি</b> <span class="description">(ঐচ্ছিক — AI ছবির ভেতরের লেখা পড়বে। ছবি পেজে বসবে না, পেজে ছবি দিতে নিচে "ছবি" অংশ যোগ করুন)</span></p><button type="button" class="button" id="sn-aipic">🖼 ছবি বাছুন</button> <span id="sn-aipn">' + (AIM.length ? AIM.length + 'টা ছবি বাছা হয়েছে' : 'কোনো ছবি বাছা হয়নি') + '</span>' +
+			'<p style="margin:8px 0 2px"><b>📄 PDF বা Word ফাইল</b> <span class="description">(ঐচ্ছিক — ফাইলের লেখা হুবহু পেজে লেখা আকারে বসবে)</span></p><button type="button" class="button" id="sn-f2t">📄 ফাইল বাছুন</button> <span id="sn-f2tm" class="description">' + (FILES.length ? FILES.length + 'টা ফাইল বাছা হয়েছে' : 'কোনো ফাইল বাছা হয়নি') + '</span>' +
+			'<p style="margin:12px 0 2px"><button type="button" class="button button-primary button-large" id="sn-aigo">✨ AI দিয়ে ঘর পূরণ করুন</button> <span id="sn-aimsg"></span></p><p class="description" style="margin:2px 0 0">শেষে নিচের ঘরগুলো একবার মিলিয়ে নিন, তারপর প্রকাশ করুন।</p></div>' +
 			'<div class="sn-top">' +
 			field('ধরন (<a href="' + esc(SN.settings) + '" target="_blank">নতুন ধরন যোগ / বদল</a>)', '<select id="sn-type">' + TYPES.map(function (x) { return opt(x.key, D.type, esc(x.label)); }).join('') + '</select>') +
 			'<div class="sn-f sn-brbox"><span>🏫 শাখা বাছুন (একটা বা একাধিক — শাখা-পেজের তালিকা থেকে)</span><div id="sn-brchips"></div><input id="sn-brq" type="search" placeholder="🔍 শাখার নাম লিখে খুঁজুন, ক্লিক করে যোগ করুন…" autocomplete="off"><div id="sn-brres" hidden></div></div>' +
@@ -154,11 +153,11 @@
 		[['#sn-topic', 'topic'], ['#sn-title', 'title'], ['#sn-year', 'year'], ['#sn-exp', 'expiry'], ['#sn-slug', 'slug'], ['#sn-sum', 'summary'], ['#sn-st', 'seo_t'], ['#sn-sd', 'seo_d'], ['#sn-sk', 'seo_k']].forEach(function (x) { var e = q(x[0]); e.oninput = e.onchange = function () { D[x[1]] = this.value; save(); }; });
 		q('#sn-det').onchange = function () { D.detached = this.checked ? 1 : 0; save(); };
 		q('#sn-addb').onclick = function () { D.blocks.push(blank(q('#sn-addk').value)); draw(); };
-		q('#sn-aigo').onclick = ai;
+		q('#sn-aigo').onclick = go;
 		q('#sn-f2t').onclick = function () {
 			if (!window.wp || !wp.media) return;
-			var f = wp.media({ title: 'PDF বা Word ফাইল বাছুন', multiple: false });
-			f.on('select', function () { var j = f.state().get('selection').first().toJSON(); f2t({ aid: j.id }); });
+			var f = wp.media({ title: 'PDF বা Word ফাইল বাছুন (একাধিক হতে পারে)', multiple: true });
+			f.on('select', function () { FILES = f.state().get('selection').map(function (a) { return a.toJSON().id; }).slice(0, 3); q('#sn-f2tm').textContent = FILES.length + 'টা ফাইল বাছা হয়েছে'; });
 			f.open();
 		};
 		$$('[data-aif]').forEach(function (bt) { bt.onclick = function () { aiSeo(bt.dataset.aif); }; });
@@ -232,6 +231,13 @@
 			draw(); save();
 			var m2 = document.getElementById('sn-f2tm'); if (m2) m2.textContent = '✓ ' + j.data.chars + ' অক্ষরের লেখা নিচে "পেজের অংশ"-এ বসেছে। মিলিয়ে নিন, দরকারে সরান বা বদলান।';
 		} catch (e) { if (m) m.textContent = '⚠ ' + e.message; }
+	}
+	async function go() {
+		var tx = app.querySelector('#sn-aitx').value.trim(), msg = app.querySelector('#sn-aimsg');
+		if (!tx && !AIM.length && !FILES.length) { msg.textContent = 'আগে লেখা পেস্ট করুন, বা ছবি / PDF / Word ফাইল বাছুন'; return; }
+		if (tx || AIM.length) await ai();
+		var fl = FILES.slice(); FILES = [];
+		for (var k = 0; k < fl.length; k++) await f2t({ aid: fl[k] });
 	}
 	async function ai() {
 		var tx = app.querySelector('#sn-aitx').value.trim(), msg = app.querySelector('#sn-aimsg'), btn = app.querySelector('#sn-aigo');
