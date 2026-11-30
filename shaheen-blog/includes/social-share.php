@@ -644,6 +644,7 @@ function sb_share_mp4_info($f) {
 function sb_share_ig_reel($c, $file, $caption, $src = '') {
     $base = 'https://graph.facebook.com/' . $c['api_ver'] . '/' . rawurlencode($c['ig_id']);
     $why  = '';
+    $why0 = '';
     $r = wp_remote_post($base . '/media', array('timeout' => 60, 'body' => array('media_type' => 'REELS', 'upload_type' => 'resumable', 'caption' => $caption, 'share_to_feed' => 'true', 'access_token' => $c['ig_token'])));
     $j = is_wp_error($r) ? null : json_decode((string) wp_remote_retrieve_body($r), true);
     if (empty($j['id'])) {
@@ -652,6 +653,16 @@ function sb_share_ig_reel($c, $file, $caption, $src = '') {
         $uri = !empty($j['uri']) ? (string) $j['uri'] : 'https://rupload.facebook.com/ig-api-upload/' . $c['api_ver'] . '/' . $j['id'];
         $up  = sb_share_stream('POST', $uri, array('Authorization: OAuth ' . $c['ig_token'], 'offset: 0', 'file_size: ' . filesize($file), 'Expect:'), $file);
         $uj  = json_decode($up['b'], true);
+        if (empty($uj['success']) && 400 === (int) $up['c'] && filesize($file) < 120 * 1048576) {   // second way of sending the same bytes: plain POST body with an explicit content type
+            $up2 = sb_share_stream('POST', $uri, array('Authorization: OAuth ' . $c['ig_token'], 'offset: 0', 'file_size: ' . filesize($file), 'Content-Type: application/octet-stream', 'Expect:'), null, (string) file_get_contents($file));
+            $uj2 = json_decode($up2['b'], true);
+            if (!empty($uj2['success'])) {
+                $up = $up2;
+                $uj = $uj2;
+            } else {
+                $why0 = ' | 2nd: HTTP ' . $up2['c'] . ' ' . mb_substr(preg_replace('/\s+/', ' ', (string) $up2['b']), 0, 200);
+            }
+        }
         if (!empty($uj['success'])) {
             $pub = sb_share_ig_publish($c, (string) $j['id']);
             if (!is_wp_error($pub)) {
@@ -659,7 +670,7 @@ function sb_share_ig_reel($c, $file, $caption, $src = '') {
             }
             $why = $pub->get_error_message();
         } else {
-            $why = 'আপলোড: ' . (is_array($uj) && isset($uj['debug_info']['message']) ? $uj['debug_info']['message'] : ($up['e'] ?: 'HTTP ' . $up['c'])) . ' [HTTP ' . $up['c'] . ', ' . filesize($file) . ' bytes]';
+            $why = ($why0 ?? '') . ' ## আপলোড: ' . (is_array($uj) && isset($uj['debug_info']['message']) ? $uj['debug_info']['message'] : ($up['e'] ?: 'HTTP ' . $up['c'])) . ' [HTTP ' . $up['c'] . ', ' . filesize($file) . ' bytes]';
         }
     }
     // second route: the file is put at a short-lived public address of this site and Instagram downloads it from there (removed right after)
@@ -770,6 +781,15 @@ add_action('wp_ajax_sb_share_cfg', function () {
     check_ajax_referer('sb_admin', 'nonce');
     if (!current_user_can('manage_options')) {
         wp_send_json_error('অনুমতি নেই।');
+    }
+    if (!empty($_POST['igtest'])) {   // Instagram-only test for one public Facebook video link (no YouTube step)
+        $lk = esc_url_raw((string) wp_unslash($_POST['igtest']));
+        update_option('sb_ig_test', array('t' => time(), 'st' => 'queued', 'link' => $lk), false);
+        wp_schedule_single_event(time() + 3, 'sb_ig_test_run', array($lk, (string) wp_unslash($_POST['cap'] ?? 'শাহীন স্কুল ও ক্যাডেট কোচিং')));
+        wp_send_json_success(array('queued' => 1));
+    }
+    if (!empty($_POST['igtestget'])) {
+        wp_send_json_success(get_option('sb_ig_test', array()));
     }
     if (!empty($_POST['igperm'])) {   // what the saved Instagram token can do (no secret is shown)
         $c = sb_share_cfg();
@@ -1119,3 +1139,31 @@ add_action('sb_yt_watch', function () {
             'text' => "🔑 <b>YouTube token will expire in about a day or two</b> (the Google app is in Testing mode).\nRenew it now: " . esc_url_raw($link) . "\nPress <b>ইউটিউব সংযোগ করুন</b>, then Allow (one click)."));
     }
 });
+
+
+add_action('sb_ig_test_run', function ($link, $cap) {
+    @set_time_limit(600);
+    $res = array('t' => time(), 'link' => $link, 'st' => 'running');
+    update_option('sb_ig_test', $res, false);
+    $rv = function_exists('sb_fl_resolve') ? sb_fl_resolve($link) : new WP_Error('x', 'no resolver');
+    if (is_wp_error($rv) || empty($rv['src'])) {
+        $res['st'] = 'no-file: ' . (is_wp_error($rv) ? $rv->get_error_message() : 'empty');
+        update_option('sb_ig_test', $res, false);
+        return;
+    }
+    $f = wp_tempnam('igtest.mp4');
+    $d = wp_remote_get($rv['src'], array('timeout' => 300, 'stream' => true, 'filename' => $f, 'limit_response_size' => 200 * 1048576));
+    if (is_wp_error($d) || !is_file($f) || filesize($f) < 100000) {
+        $res['st'] = 'download-failed';
+        update_option('sb_ig_test', $res, false);
+        return;
+    }
+    $res['file'] = sb_share_mp4_info($f);
+    update_option('sb_ig_test', $res, false);
+    $r = sb_share_ig_reel(sb_share_cfg(), $f, $cap, '');
+    @unlink($f);
+    $res['st']  = is_wp_error($r) ? 'FAILED' : 'OK';
+    $res['out'] = is_wp_error($r) ? $r->get_error_message() : $r;
+    $res['t2']  = time();
+    update_option('sb_ig_test', $res, false);
+}, 10, 2);
