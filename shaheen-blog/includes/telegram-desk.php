@@ -236,7 +236,7 @@ function sb_desk_steps($flow, $d) {
         return array('links', 'confirm');
     }
     if ('notice' === $flow) {
-        return array('type', 'details', 'confirm');
+        return array('type', 'details', 'card', 'confirm');
     }
     $pic = array('image');
     if ('pick' === ($d['imgmode'] ?? '')) {
@@ -363,6 +363,15 @@ function sb_desk_ask($m, $s) {
             $n = count($s['d']['aids'] ?? array());
             $tl = ($s['d']['type'] ?? '') !== '' ? (csa_sn_opt('types')[$s['d']['type']]['label'] ?? '') : 'General';
             return sb_desk_say($m, "📝 <b>" . esc_html($tl) . " notice</b>\nStep 1: Copy the list below.\nStep 2: Fill it in and send it as one message.\n\n" . sb_desk_template($s['d']['type'] ?? '') . ($n ? "\n\n✅ Received so far: " . $n . ' picture(s)' . (!empty($s['d']['text']) ? ' and your text' : '') : ''), array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
+        case 'card':
+            $its = function_exists('sb_social_items') ? array_values(array_filter(sb_social_items(), function ($x) { return !empty($x['on']); })) : array();
+            $sel = (array) ($s['d']['soc'] ?? array());
+            $rows = array();
+            foreach (array_slice($its, 0, 8) as $it) {
+                $rows[] = array(sb_desk_btn((in_array($it['id'], $sel, true) ? '✅ ' : '⬜ ') . mb_substr(trim(($it['name'] ?? '') ?: (($it['type'] ?? '') . ' ' . ($it['src'] ?? ''))), 0, 40), 'sc:' . $it['id']));
+            }
+            $rows[] = array(sb_desk_btn('✅ Next', 'done'), sb_desk_btn('🚫 No card', 'skip'), $x);
+            return sb_desk_say($m, "📘 <b>Show a Facebook / social card on the notice page?</b>\nTap the cards you want (tap again to remove), then press Next. Nothing chosen = no card.", $rows);
         case 'pdf':
             return sb_desk_say($m, "📎 <b>Is there a PDF/file to download?</b>\nSend the PDF directly, or send the download link.", array(array($skip, $x)));
         case 'apply':
@@ -816,6 +825,24 @@ function sb_desk_step($m, $in) {
             if (!$d['aids'] && empty($d['pdf_aid']) && '' === trim((string) ($d['text'] ?? ''))) {
                 $stay = true;
                 sb_desk_say($m, 'You sent nothing — send the filled list, or a picture/PDF.');
+            }
+            break;
+        case 'card':
+            if (0 === strpos($cb, 'sc:')) {
+                $id = sanitize_key(substr($cb, 3));
+                $a = (array) ($d['soc'] ?? array());
+                $k = array_search($id, $a, true);
+                if (false === $k) {
+                    $a[] = $id;
+                } else {
+                    unset($a[$k]);
+                }
+                $d['soc'] = array_values($a);
+                $stay = true;
+            } elseif ('skip' === $cb) {
+                $d['soc'] = array();
+            } elseif ('done' !== $cb) {
+                $stay = true;
             }
             break;
         case 'pdf':
@@ -2136,6 +2163,9 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
     }
     if ($gform) {
         $blocks[] = array('t' => 'gform', 'h' => 'অনলাইনে আবেদন করুন', 'url' => $gform, 'height' => 900);
+    }
+    if (!empty($o['soc'])) {
+        $blocks[] = array('t' => 'social', 'h' => 'আমাদের সাথে থাকুন', 'ids' => array_values((array) $o['soc']));
     }
     if ($ph) {
         $blocks[] = array('t' => 'phones', 'h' => 'বিস্তারিত জানতে যোগাযোগ করুন:', 'nums' => implode("\n", $ph));   // contact box last

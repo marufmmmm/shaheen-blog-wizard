@@ -8,7 +8,7 @@
 	if (Array.isArray(D)) D = {};
 	D.blocks = D.blocks || [];
 	var TYPES = SN.types;
-	var KIND = { cards: 'তথ্য-কার্ড', list: 'তালিকা (শর্ত ইত্যাদি)', text: 'লেখা', note: 'বিশেষ নোট', image: 'ছবি', buttons: 'বোতাম (আবেদন, PDF, ফেসবুক)', phones: 'ফোন নম্বর', video: 'ভিডিও (YouTube/Facebook)', html: 'নিজের কোড', gform: 'অনলাইন আবেদন ফরম (Google Form)' };
+	var KIND = { cards: 'তথ্য-কার্ড', list: 'তালিকা (শর্ত ইত্যাদি)', text: 'লেখা', note: 'বিশেষ নোট', image: 'ছবি', buttons: 'বোতাম (আবেদন, PDF, ফেসবুক)', phones: 'ফোন নম্বর', video: 'ভিডিও (YouTube/Facebook)', html: 'নিজের কোড', gform: 'অনলাইন আবেদন ফরম (Google Form)', social: 'ফেসবুক/সোশ্যাল কার্ড' };
 	var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
 	function save() { inp.value = JSON.stringify(D); }
@@ -27,7 +27,7 @@
 		];
 	}
 	function blank(t) {
-		return { cards: { t: 'cards', rows: [{ l: '', v: '' }] }, list: { t: 'list', h: '', lines: '' }, text: { t: 'text', h: '', body: '' }, note: { t: 'note', body: '' }, image: { t: 'image', ids: [], urls: [], cap: '' }, buttons: { t: 'buttons', items: [{ label: '', url: '', kind: 'oth' }] }, phones: { t: 'phones', h: '', nums: '' }, video: { t: 'video', h: '', url: '' }, html: { t: 'html', code: '' }, gform: { t: 'gform', h: 'অনলাইনে আবেদন করুন', url: '', height: 900 } }[t];
+		return { cards: { t: 'cards', rows: [{ l: '', v: '' }] }, list: { t: 'list', h: '', lines: '' }, text: { t: 'text', h: '', body: '' }, note: { t: 'note', body: '' }, image: { t: 'image', ids: [], urls: [], cap: '' }, social: { t: 'social', h: '', ids: [] }, buttons: { t: 'buttons', items: [{ label: '', url: '', kind: 'oth' }] }, phones: { t: 'phones', h: '', nums: '' }, video: { t: 'video', h: '', url: '' }, html: { t: 'html', code: '' }, gform: { t: 'gform', h: 'অনলাইনে আবেদন করুন', url: '', height: 900 } }[t];
 	}
 	function cardHint(l) {
 		l = l || '';
@@ -56,6 +56,8 @@
 			h += '<textarea data-p="body" rows="2" placeholder="যেমন: প্রশ্ন থাকলে ফেসবুক পোস্টে কমেন্ট করুন">' + esc(b.body) + '</textarea>';
 		} else if (b.t === 'image') {
 			h += '<div class="sn-th">' + (b.urls || []).map(function (u, k) { return '<span><img src="' + esc(u) + '"><button type="button" data-id="' + k + '">✕</button></span>'; }).join('') + '</div><button type="button" class="button" data-pick="1">🖼 ছবি বাছুন / যোগ করুন (একাধিক হতে পারে)</button> <input data-p="cap" value="' + esc(b.cap) + '" placeholder="ছবির নিচে লেখা (ঐচ্ছিক)">';
+		} else if (b.t === 'social') {
+			h += '<input data-p="h" value="' + esc(b.h || '') + '" placeholder="শিরোনাম (ঐচ্ছিক, যেমন: আমাদের ফেসবুক পেজ)"><p class="description">কোনটা দেখাবেন? কিছু না বাছলে সবগুলো চালু কার্ড দেখাবে।</p>' + ((SN.social || []).map(function (x) { return '<label style="display:block;margin:2px 0"><input type="checkbox" data-sc="' + esc(x.id) + '"' + ((b.ids || []).indexOf(x.id) > -1 ? ' checked' : '') + '> ' + esc(x.name || x.id) + '</label>'; }).join('') || '<p>আগে Social কার্ড সেটিংসে কার্ড যোগ করুন।</p>');
 		} else if (b.t === 'buttons') {
 			h += b.items.map(function (x, k) { return '<div class="sn-r"><select data-p="items.' + k + '.kind">' + opt('apply', x.kind, 'আবেদন') + opt('pdf', x.kind, 'PDF (Drive লিংক চলবে)') + opt('fb', x.kind, 'ফেসবুক') + opt('oth', x.kind, 'অন্য') + '</select><input data-p="items.' + k + '.label" value="' + esc(x.label) + '" placeholder="বোতামের লেখা"><input data-p="items.' + k + '.url" value="' + esc(x.url) + '" placeholder="লিংক পেস্ট করুন (খালি রাখলে বোতাম দেখাবে না)"><button type="button" class="button button-small" data-rd="items.' + k + '">✕</button></div>'; }).join('') + '<button type="button" class="button button-small" data-ra="items">+ বোতাম</button>';
 		} else if (b.t === 'phones') {
@@ -166,6 +168,7 @@
 			$$('[data-ra]', el).forEach(function (n) { n.onclick = function () { b[n.dataset.ra].push(blankRow(b.t)); draw(); }; });
 			$$('[data-rd]', el).forEach(function (n) { n.onclick = function () { var pp = n.dataset.rd.split('.'); b[pp[0]].splice(+pp[1], 1); draw(); }; });
 			$$('[data-id]', el).forEach(function (n) { n.onclick = function () { var k = +n.dataset.id; b.ids.splice(k, 1); b.urls.splice(k, 1); draw(); }; });
+			$$('[data-sc]', el).forEach(function (n) { n.onchange = function () { var a = b.ids || (b.ids = []), k = a.indexOf(n.dataset.sc); if (n.checked && k < 0) a.push(n.dataset.sc); if (!n.checked && k > -1) a.splice(k, 1); save(); }; });
 			$$('[data-pick]', el).forEach(function (n) { n.onclick = function () { pick(b); }; });
 		});
 	}

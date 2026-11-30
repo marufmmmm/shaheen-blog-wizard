@@ -512,6 +512,15 @@ function csa_sn_block( $b ) {
 				return '';
 			}
 			return '<div class="sn-im' . ( count( (array) $b['ids'] ) > 1 ? ' g2' : '' ) . '">' . $o . '</div>' . ( ! empty( $b['cap'] ) ? '<p class="sn-cap">' . esc_html( $b['cap'] ) . '</p>' : '' );
+		case 'social':
+			if ( ! function_exists( 'sb_social_html' ) ) {
+				return '';
+			}
+			if ( function_exists( 'sb_enqueue_front' ) ) {
+				sb_enqueue_front( true );
+			}
+			$ids = array_values( array_filter( array_map( 'sanitize_key', (array) ( $b['ids'] ?? array() ) ) ) );
+			return '<div class="sn-soc">' . $h . sb_social_html( $ids ? $ids : null ) . '</div>';
 		case 'buttons':
 			$o  = '';
 			$gf = '';
@@ -598,6 +607,26 @@ function csa_sn_render( $id ) {
 	$bn     = '<div class="sn-bn">' . ( $brand ? '<div class="sn-brand">' . esc_html( $brand ) . '</div>' : '' ) . $head . '<div class="sn-chips"><span class="sn-sub">' . esc_html( $tl ?: $topic ) . '</span>' . $yr . $st . '</div>' . $pub . '</div>';
 	$main   = '';
 	$blocks = csa_sn_arrange_blocks( (array) ( $d['blocks'] ?? array() ), $hit );
+	// The same fact must show once: drop repeated rows, and drop the auto "প্রকাশ:" line when a card row already gives the date.
+	$seen_r = array();
+	foreach ( $blocks as $bi => $b ) {
+		if ( 'cards' !== ( $b['t'] ?? '' ) ) {
+			continue;
+		}
+		$keep = array();
+		foreach ( (array) ( $b['rows'] ?? array() ) as $r ) {
+			$k = trim( (string) ( $r['l'] ?? '' ) ) . '|' . trim( (string) ( $r['v'] ?? '' ) );
+			if ( isset( $seen_r[ $k ] ) ) {
+				continue;
+			}
+			$seen_r[ $k ] = 1;
+			if ( preg_match( '/প্রকাশ/u', (string) ( $r['l'] ?? '' ) ) && '' !== trim( (string) ( $r['v'] ?? '' ) ) ) {
+				$pub = '';
+			}
+			$keep[] = $r;
+		}
+		$blocks[ $bi ]['rows'] = $keep;
+	}
 	foreach ( $blocks as $b ) {
 		$main .= csa_sn_block( $b );
 	}
@@ -836,6 +865,9 @@ function csa_sn_clean_blocks( $in ) {
 				break;
 			case 'image':
 				$out[] = array( 't' => $t, 'ids' => array_values( array_filter( array_map( 'intval', (array) ( $b['ids'] ?? array() ) ) ) ), 'cap' => sanitize_text_field( $b['cap'] ?? '' ) );
+				break;
+			case 'social':
+				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'ids' => array_values( array_filter( array_map( 'sanitize_key', (array) ( $b['ids'] ?? array() ) ) ) ) );
 				break;
 			case 'buttons':
 				$it = array();
@@ -1082,7 +1114,7 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
 	$br = array_values( array_unique( $br ) );
 	wp_localize_script( 'sn-admin', 'SN', array( 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( 'csa' ), 'types' => $ty, 'cats' => array_map( function ( $c ) {
 		return array( 'id' => (int) $c->term_id, 'name' => $c->name );
-	}, get_categories( array( 'hide_empty' => false ) ) ), 'branches' => $br, 'brlist' => function_exists( 'csa_br_for_notice' ) ? csa_br_for_notice() : array(), 'brpage' => function_exists( 'csa_br_pageid' ) && csa_br_pageid() ? admin_url( 'admin.php?page=sef-branches' ) : '', 'model' => (string) csa_sn_opt( 'model' ), 'models' => array_values( array_map( function ( $k, $m ) { return array( 'k' => $k, 'l' => $m['label'] ); }, array_keys( csa_models() ), csa_models() ) ), 'settings' => admin_url( 'admin.php?page=sn-settings' ), 'year' => csa_sn_bn( wp_date( 'Y' ) ) ) );
+	}, get_categories( array( 'hide_empty' => false ) ) ), 'social' => function_exists( 'sb_social_items' ) ? array_values( array_map( function ( $x ) { return array( 'id' => $x['id'], 'name' => trim( ( $x['name'] ?? '' ) ?: ( $x['type'] ?? '' ) . ' ' . ( $x['src'] ?? '' ) ) ); }, array_filter( sb_social_items(), function ( $x ) { return ! empty( $x['on'] ); } ) ) ) : array(), 'branches' => $br, 'brlist' => function_exists( 'csa_br_for_notice' ) ? csa_br_for_notice() : array(), 'brpage' => function_exists( 'csa_br_pageid' ) && csa_br_pageid() ? admin_url( 'admin.php?page=sef-branches' ) : '', 'model' => (string) csa_sn_opt( 'model' ), 'models' => array_values( array_map( function ( $k, $m ) { return array( 'k' => $k, 'l' => $m['label'] ); }, array_keys( csa_models() ), csa_models() ) ), 'settings' => admin_url( 'admin.php?page=sn-settings' ), 'year' => csa_sn_bn( wp_date( 'Y' ) ) ) );
 } );
 
 /** Claude reads a notice (text and/or poster images from the Media Library) and returns the form fields, or WP_Error. */
