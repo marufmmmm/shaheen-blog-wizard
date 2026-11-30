@@ -264,7 +264,7 @@ function csa_sn_css() {
 		. ".sn-info{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:0 0 12px}.sn-info>div{background:var(--s);border:1px solid #cfe1d2;border-radius:var(--r);padding:12px}.sn-info b{display:block;color:var(--p);font-size:.95em}.sn-info span{display:block;font-weight:700;font-size:1.1em;line-height:1.5}"
 		. ".sn-ck{list-style:none;margin:0;padding:0}.sn-ck li{padding:10px 0 10px 36px;border-bottom:1px dashed #cfd8d1;position:relative}.sn-ck li:last-child{border-bottom:0}.sn-ck li:before{content:'✓';position:absolute;left:0;top:12px;width:25px;height:25px;border-radius:50%;background:var(--p);color:#fff;font-size:15px;display:grid;place-items:center;line-height:1}"
 		. ".sn-note{background:#fff7e0;border-left:4px solid var(--a);padding:10px 14px;border-radius:8px;margin:0 0 12px}.sn-txt p{margin:0 0 .6em}"
-		. ".sn-im{display:grid;gap:10px;margin:0 0 12px}.sn-im a{display:block;width:100%;border-radius:var(--r);overflow:hidden}.sn-im img{width:100%;height:auto;border-radius:var(--r);display:block}.sn-im.fx a{aspect-ratio:3/2;max-height:440px}.sn-im.fx img{height:100%;object-fit:cover}.sn-tq{width:100%;max-width:360px;margin:0 0 10px;padding:8px 12px;border:1px solid #cfd8dc;border-radius:8px;font:inherit}.sn-tw{overflow-x:auto}.sn-tbl table{width:100%;border-collapse:collapse;min-width:560px}.sn-tbl th{background:var(--k,#0b6b3a);color:#fff;text-align:left;padding:9px 10px;position:sticky;top:0}.sn-tbl td{padding:8px 10px;border-bottom:1px solid #e3e8ee}.sn-tbl tbody tr:nth-child(even){background:#f4f8f5}.sn-im.g2{grid-template-columns:1fr 1fr}@media(max-width:640px){.sn-tbl table{min-width:0;display:block}.sn-tbl thead{display:none}.sn-tbl tbody,.sn-tbl tr{display:block}.sn-tbl tr{border:1px solid #dfe6e0;border-radius:10px;margin:0 0 10px;padding:8px 12px;background:#fff!important}.sn-tbl td{display:flex;gap:10px;justify-content:space-between;align-items:baseline;border:0;padding:4px 0;text-align:right}.sn-tbl td:before{content:attr(data-l);color:#52645a;font-size:.85em;text-align:left;flex:0 0 38%}.sn-tbl td:first-child{display:block;text-align:left;font-weight:700;font-size:1.05em;color:var(--k,#0b6b3a);border-bottom:1px dashed #cfd8d1;padding-bottom:6px;margin-bottom:4px}.sn-tbl td:first-child:before{content:none}.sn-tq{max-width:none}}.sn-cap{text-align:center;font-size:.85em;color:#556;margin:-6px 0 12px}"
+		. ".sn-im{display:grid;gap:10px;margin:0 0 12px}.sn-im a{display:block;width:100%;border-radius:var(--r);overflow:hidden}.sn-im img{width:100%;height:auto;border-radius:var(--r);display:block}.sn-im.fx a{aspect-ratio:3/2;max-height:440px}.sn-im.fx img{height:100%;object-fit:cover}.sn-tq{width:100%;max-width:360px;margin:0 0 10px;padding:8px 12px;border:1px solid #cfd8dc;border-radius:8px;font:inherit}.sn-tw{overflow-x:auto}.sn-tbl table{width:100%;border-collapse:collapse;min-width:560px}.sn-tbl th{background:var(--k,#0b6b3a);color:#fff;text-align:left;padding:9px 10px;position:sticky;top:0}.sn-tbl td{padding:8px 10px;border-bottom:1px solid #e3e8ee}.sn-tbl tbody tr:nth-child(even){background:#f4f8f5}.sn-im.g2{grid-template-columns:1fr 1fr}.sn-cts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.sn-ct{border:1px solid #cfd8d1;background:#fff;color:var(--k,#0b6b3a);border-radius:999px;padding:9px 18px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}.sn-ct small{font-weight:500;opacity:.8}.sn-ct.on{background:var(--k,#0b6b3a);color:#fff;border-color:var(--k,#0b6b3a)}.sn-cp h2 small{font-size:.6em;font-weight:500;color:#52645a}.sn-more{display:none;width:100%;margin-top:6px;padding:11px;border:1px dashed #9db3a3;background:#f4f8f5;border-radius:10px;font:inherit;font-weight:700;color:var(--k,#0b6b3a);cursor:pointer}@media(max-width:640px){.sn-tbl.lim tbody tr:nth-child(n+31){display:none}.sn-tbl.lim .sn-more{display:block}}@media(max-width:640px){.sn-tbl table{min-width:0;display:block}.sn-tbl thead{display:none}.sn-tbl tbody,.sn-tbl tr{display:block}.sn-tbl tr{border:1px solid #dfe6e0;border-radius:10px;margin:0 0 10px;padding:8px 12px;background:#fff!important}.sn-tbl td{display:flex;gap:10px;justify-content:space-between;align-items:baseline;border:0;padding:4px 0;text-align:right}.sn-tbl td:before{content:attr(data-l);color:#52645a;font-size:.85em;text-align:left;flex:0 0 38%}.sn-tbl td:first-child{display:block;text-align:left;font-weight:700;font-size:1.05em;color:var(--k,#0b6b3a);border-bottom:1px dashed #cfd8d1;padding-bottom:6px;margin-bottom:4px}.sn-tbl td:first-child:before{content:none}.sn-tq{max-width:none}}.sn-cap{text-align:center;font-size:.85em;color:#556;margin:-6px 0 12px}"
 		. ".sn-pdfm{display:none;margin:0 0 14px}.sn-pdfm a{display:block;border:1px solid #d9e3dc;border-radius:14px;overflow:hidden;background:#f6f8f6;text-decoration:none!important;text-align:center}.sn-pdfm a>img{display:block;width:100%;height:auto;min-height:220px;background:#eef2ee}.sn-pdfm b img{display:inline!important;width:1.1em!important;height:1.1em!important;min-height:0!important;vertical-align:-.15em}.sn-pdfm .ic{display:block;font-size:48px;padding:26px 0 6px}.sn-pdfm b{display:block;background:var(--a);color:#fff;padding:13px;font-size:1.05em}@media(max-width:859px){.sn-pdfv{display:none}.sn-pdfm{display:block}}.sn-chips{position:relative;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-top:6px}.sn-chips .sn-sub{font-size:clamp(17px,4.4vw,26px);padding:3px 16px}.sn-chips .sn-yr{margin-left:0;font-size:clamp(15px,3.8vw,22px);padding:3px 12px}.sn-txt p{font-size:16px!important;line-height:1.8!important;margin:0 0 .6em!important}.sn-txt p:last-child{margin-bottom:0!important}.sn-chips .sn-st{margin-top:0}.sn-brc{display:inline-block;background:rgba(255,255,255,.22);border-radius:999px;padding:3px 14px;font-weight:700;font-size:clamp(14px,3.4vw,18px)}.sn-bt.sn-bt2{font-size:clamp(23px,5.6vw,40px)}.sn-bn{text-align:center!important}.sn-bn .sn-brand,.sn-bn .sn-bt,.sn-bn .sn-pub{text-align:center!important}.sn-adr{margin:0 0 8px;color:#445;font-size:.95em}.sn-call{display:none}@media(max-width:859px){.sn-call{display:flex;position:fixed;left:12px;bottom:14px;z-index:99;align-items:center;gap:6px;background:var(--p);color:#fff!important;text-decoration:none!important;font-weight:700;border-radius:999px;padding:12px 18px;box-shadow:0 4px 14px rgba(0,0,0,.3)}.sn{padding-bottom:64px}}"
 		. ".sn-pdfv{margin:0 0 14px;border:1px solid #d9e3dc;border-radius:14px;overflow:hidden;background:#f6f8f6}.sn-pdfv iframe{display:block;width:100%;height:min(82vh,860px);min-height:480px;border:0}"
 		. ".sn-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 12px}.sn-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:14px 18px;border-radius:12px;font-weight:700;text-decoration:none!important;color:#fff!important;background:var(--p);text-align:center}.sn-btn.pdf{background:var(--a)}.sn-btn.fb{background:#1877f2}.sn-btn.oth{background:var(--k)}"
@@ -471,6 +471,72 @@ function csa_sn_expired( $id ) {
 	return $e && strtotime( $e . ' 23:59:59' ) < current_time( 'timestamp' );
 }
 
+/** A result table: search box, a real table on wide screens and one card per row on phones (the first columns shown first). Returns '' when there are no rows. */
+function csa_sn_table_html( $body, $head_html = '', $sub = '' ) {
+	$rows = array();
+	foreach ( csa_sn_lines( $body ) as $l ) {
+		$rows[] = array_map( 'trim', explode( ' | ', $l ) );
+	}
+	if ( count( $rows ) < 2 ) {
+		return '';
+	}
+	$nc = count( $rows[0] );
+	$th = '';
+	foreach ( $rows[0] as $c ) {
+		$th .= '<th>' . esc_html( $c ) . '</th>';
+	}
+	$tr = '';
+	foreach ( array_slice( $rows, 1 ) as $r ) {
+		$tr .= '<tr>';
+		for ( $k = 0; $k < $nc; $k++ ) {
+			$tr .= '<td data-l="' . esc_attr( $rows[0][ $k ] ) . '">' . esc_html( rtrim( (string) ( $r[ $k ] ?? '' ), " ।" ) ) . '</td>';
+		}
+		$tr .= '</tr>';
+	}
+	$total = count( $rows ) - 1;
+	$lim   = $total > 30;
+	$tid   = 'snt' . substr( md5( $body ), 0, 6 );
+	$more  = $lim ? '<button type="button" class="sn-more" onclick="this.parentNode.classList.remove(\'lim\');this.remove()">▼ আরও ' . esc_html( csa_sn_bn( $total - 30 ) ) . ' জন দেখুন</button>' : '';
+	return '<div class="sn-card sn-tbl' . ( $lim ? ' lim' : '' ) . '" id="' . $tid . '">' . $head_html . $sub . '<input type="search" class="sn-tq" placeholder="🔍 নাম বা রোল দিয়ে খুঁজুন" oninput="var q=this.value.toLowerCase(),w=this.parentNode;if(q){w.classList.remove(\'lim\');}w.querySelectorAll(\'tbody tr\').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(q)>-1?\'\':\'none\'})"><div class="sn-tw"><table><thead><tr>' . $th . '</tr></thead><tbody>' . $tr . '</tbody></table></div>' . $more . '</div>';
+}
+
+/** Result by class: a row of class buttons on top; the chosen class shows its own table and its own PDF / Excel / Word download. */
+function csa_sn_classes_html( $b ) {
+	$items = array();
+	foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
+		if ( '' !== trim( (string) ( $it['label'] ?? '' ) ) && ( '' !== trim( (string) ( $it['body'] ?? '' ) ) || '' !== trim( (string) ( $it['url'] ?? '' ) ) ) ) {
+			$items[] = $it;
+		}
+	}
+	if ( ! $items ) {
+		return '';
+	}
+	$id   = 'snc' . substr( md5( wp_json_encode( $items ) ), 0, 6 );
+	$tabs = '';
+	$pan  = '';
+	foreach ( $items as $k => $it ) {
+		$n    = max( 0, count( csa_sn_lines( $it['body'] ?? '' ) ) - 1 );
+		$tabs .= '<button type="button" class="sn-ct' . ( 0 === $k ? ' on' : '' ) . '" data-k="' . (int) $k . '" onclick="var w=document.getElementById(\'' . $id . '\');w.querySelectorAll(\'.sn-ct\').forEach(function(x){x.classList.toggle(\'on\',x===this)},this);w.querySelectorAll(\'.sn-cp\').forEach(function(x){x.hidden=x.dataset.k!==this.dataset.k},this)">' . esc_html( $it['label'] ) . ( $n ? ' <small>(' . esc_html( csa_sn_bn( $n ) ) . ')</small>' : '' ) . '</button>';
+		$ph   = '<h2>' . esc_html( $it['label'] ) . ( $n ? ' <small>— বৃত্তিপ্রাপ্ত ' . esc_html( csa_sn_bn( $n ) ) . ' জন</small>' : '' ) . '</h2>';
+		$tb   = csa_sn_table_html( (string) ( $it['body'] ?? '' ), $ph );
+		if ( '' === $tb ) {
+			$tb = '<div class="sn-card">' . $ph . '</div>';
+		}
+		$dl = '';
+		$u  = csa_sn_drive( (string) ( $it['url'] ?? '' ) );
+		if ( '' !== $u ) {
+			$kind = strtolower( (string) ( $it['kind'] ?? '' ) );
+			if ( ! in_array( $kind, array( 'pdf', 'xls', 'doc' ), true ) ) {
+				$kind = preg_match( '/\.xlsx?(\?|$)/i', $u ) ? 'xls' : ( preg_match( '/\.docx?(\?|$)/i', $u ) ? 'doc' : 'pdf' );
+			}
+			$nm = array( 'pdf' => 'PDF', 'xls' => 'Excel', 'doc' => 'Word' );
+			$dl = '<div class="sn-btns"><a class="sn-btn pdf" target="_blank" rel="noopener" href="' . esc_url( $u ) . '">⬇ ' . esc_html( $it['label'] ) . ' — ' . $nm[ $kind ] . ' ডাউনলোড</a></div>';
+		}
+		$pan .= '<div class="sn-cp" data-k="' . (int) $k . '"' . ( 0 === $k ? '' : ' hidden' ) . '>' . $tb . $dl . '</div>';
+	}
+	return '<div class="sn-cls" id="' . $id . '">' . ( ! empty( $b['h'] ) ? '<h2>' . esc_html( $b['h'] ) . '</h2>' : '' ) . '<div class="sn-cts">' . $tabs . '</div>' . $pan . '</div>';
+}
+
 function csa_sn_block( $b ) {
 	$t = $b['t'] ?? '';
 	$h = ! empty( $b['h'] ) ? '<h2>' . esc_html( $b['h'] ) . '</h2>' : '';
@@ -524,28 +590,9 @@ function csa_sn_block( $b ) {
 			}
 			return '<div class="sn-im' . ( $fx ? ' fx' : '' ) . ( count( (array) $b['ids'] ) > 1 ? ' g2' : '' ) . '">' . $o . '</div>' . ( ! empty( $b['cap'] ) ? '<p class="sn-cap">' . esc_html( $b['cap'] ) . '</p>' : '' );
 		case 'table':
-			$rows = array();
-			foreach ( csa_sn_lines( $b['body'] ?? '' ) as $l ) {
-				$rows[] = array_map( 'trim', explode( ' | ', $l ) );
-			}
-			if ( count( $rows ) < 2 ) {
-				return '';
-			}
-			$nc   = count( $rows[0] );
-			$th   = '';
-			foreach ( $rows[0] as $c ) {
-				$th .= '<th>' . esc_html( $c ) . '</th>';
-			}
-			$tr = '';
-			foreach ( array_slice( $rows, 1 ) as $r ) {
-				$tr .= '<tr>';
-				for ( $k = 0; $k < $nc; $k++ ) {
-					$tr .= '<td data-l="' . esc_attr( $rows[0][ $k ] ) . '">' . esc_html( rtrim( (string) ( $r[ $k ] ?? '' ), " ।" ) ) . '</td>';
-				}
-				$tr .= '</tr>';
-			}
-			$tid = 'snt' . substr( md5( $b['body'] ), 0, 6 );
-			return '<div class="sn-card sn-tbl" id="' . $tid . '">' . $h . '<input type="search" class="sn-tq" placeholder="🔍 নাম বা রোল দিয়ে খুঁজুন" oninput="var q=this.value.toLowerCase();this.parentNode.querySelectorAll(\'tbody tr\').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(q)>-1?\'\':\'none\'})"><div class="sn-tw"><table><thead><tr>' . $th . '</tr></thead><tbody>' . $tr . '</tbody></table></div></div>';
+			return csa_sn_table_html( (string) ( $b['body'] ?? '' ), $h, '' );
+		case 'classes':
+			return csa_sn_classes_html( $b );
 		case 'social':
 			if ( ! function_exists( 'sb_social_html' ) ) {
 				return '';
@@ -910,6 +957,13 @@ function csa_sn_clean_blocks( $in ) {
 				break;
 			case 'table':
 				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'body' => sanitize_textarea_field( $b['body'] ?? '' ) );
+				break;
+			case 'classes':
+				$ci = array();
+				foreach ( (array) ( $b['items'] ?? array() ) as $x ) {
+					$ci[] = array( 'label' => sanitize_text_field( $x['label'] ?? '' ), 'body' => sanitize_textarea_field( $x['body'] ?? '' ), 'url' => esc_url_raw( $x['url'] ?? '' ), 'kind' => sanitize_key( $x['kind'] ?? '' ) );
+				}
+				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'items' => $ci );
 				break;
 			case 'phones':
 				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'nums' => sanitize_textarea_field( $b['nums'] ?? '' ) );
@@ -2251,6 +2305,7 @@ function csa_sn_table_split( $raw ) {
 	$lines  = array_values( array_filter( array_map( 'trim', preg_split( '/\R/u', (string) $raw ) ), 'strlen' ) );
 	$blocks = array();
 	$rest   = array();
+	$seq    = array();   // the source order: a table (index) or a line
 	$i      = 0;
 	$n      = count( $lines );
 	while ( $i < $n ) {
@@ -2298,14 +2353,91 @@ function csa_sn_table_split( $raw ) {
 					$body[] = implode( ' | ', $r );
 				}
 				$blocks[] = array( 't' => 'table', 'h' => '', 'body' => implode( "\n", $body ) );
+				$seq[]    = array( 'table', count( $blocks ) - 1 );
 				$i        = $j;
 				continue;
 			}
 		}
 		$rest[] = $lines[ $i ];
+		$seq[]  = array( 'line', $lines[ $i ] );
 		$i++;
 	}
-	return array( $blocks, trim( implode( "\n", $rest ) ) );
+	return array( $blocks, trim( implode( "\n", $rest ) ), $seq );
+}
+
+/** Rows of an Excel file (.xlsx) as lines "a | b | c"; null when the file is not an Excel workbook. */
+function csa_sn_xlsx_text( $path ) {
+	$z = new ZipArchive();
+	if ( true !== $z->open( $path ) ) {
+		return null;
+	}
+	if ( false === $z->locateName( 'xl/workbook.xml' ) ) {
+		$z->close();
+		return null;
+	}
+	$ss = array();
+	$sx = (string) $z->getFromName( 'xl/sharedStrings.xml' );
+	if ( '' !== $sx && preg_match_all( '#<si>(.*?)</si>#s', $sx, $m ) ) {
+		foreach ( $m[1] as $si ) {
+			preg_match_all( '#<t[^>]*>(.*?)</t>#s', $si, $tt );
+			$ss[] = html_entity_decode( implode( '', $tt[1] ), ENT_QUOTES | ENT_XML1, 'UTF-8' );
+		}
+	}
+	$names = array();
+	for ( $i = 0; $i < $z->numFiles; $i++ ) {
+		$n = $z->getNameIndex( $i );
+		if ( preg_match( '#^xl/worksheets/sheet(\d+)\.xml$#', $n, $m ) ) {
+			$names[ (int) $m[1] ] = $n;
+		}
+	}
+	ksort( $names );
+	$out = array();
+	foreach ( array_slice( $names, 0, 3 ) as $n ) {
+		$x = (string) $z->getFromName( $n );
+		if ( ! preg_match_all( '#<row[^>]*>(.*?)</row>#s', $x, $rows ) ) {
+			continue;
+		}
+		foreach ( $rows[1] as $r ) {
+			$cells = array();
+			preg_match_all( '#<c\s([^>]*?)(?:/>|>(.*?)</c>)#s', $r, $cs, PREG_SET_ORDER );
+			foreach ( $cs as $c ) {
+				$col = preg_match( '/r="([A-Z]+)\d+"/', $c[1], $cm ) ? $cm[1] : '';
+				$ix  = 0;
+				foreach ( str_split( $col ) as $ch ) {
+					$ix = $ix * 26 + ( ord( $ch ) - 64 );
+				}
+				$ix = max( 0, $ix - 1 );
+				$v  = '';
+				$in = $c[2] ?? '';
+				if ( preg_match( '/t="s"/', $c[1] ) && preg_match( '#<v>(\d+)</v>#', $in, $vm ) ) {
+					$v = $ss[ (int) $vm[1] ] ?? '';
+				} elseif ( preg_match( '#<is>(.*?)</is>#s', $in, $im ) ) {
+					preg_match_all( '#<t[^>]*>(.*?)</t>#s', $im[1], $tt );
+					$v = html_entity_decode( implode( '', $tt[1] ), ENT_QUOTES | ENT_XML1, 'UTF-8' );
+				} elseif ( preg_match( '#<v>(.*?)</v>#s', $in, $vm ) ) {
+					$v = html_entity_decode( $vm[1], ENT_QUOTES | ENT_XML1, 'UTF-8' );
+					if ( preg_match( '/^-?\d+\.0+$/', $v ) ) {
+						$v = (string) (int) $v;
+					}
+				}
+				$cells[ $ix ] = trim( preg_replace( '/\s+/u', ' ', $v ) );
+			}
+			if ( $cells ) {
+				ksort( $cells );
+				$max = max( array_keys( $cells ) );
+				$row = array();
+				for ( $k = 0; $k <= $max; $k++ ) {
+					$row[] = $cells[ $k ] ?? '';
+				}
+				if ( '' !== trim( implode( '', $row ) ) ) {
+					$out[] = implode( ' | ', $row );
+				}
+			}
+		}
+		$out[] = '';
+	}
+	$z->close();
+	return trim( implode( "\n", $out ) );
 }
 
 /** Raw text of a notice file. A Word file (.docx) is opened directly; a PDF is copied word for word by Gemini. $src = attachment id or URL. */
@@ -2333,7 +2465,9 @@ function csa_sn_file_text( $src ) {
 	}
 	$head = (string) file_get_contents( $path, false, null, 0, 4 );
 	$out  = '';
-	if ( 'PK' === substr( $head, 0, 2 ) && class_exists( 'ZipArchive' ) ) {   // .docx
+	if ( 'PK' === substr( $head, 0, 2 ) && class_exists( 'ZipArchive' ) && ( $xl = csa_sn_xlsx_text( $path ) ) !== null ) {   // Excel (.xlsx)
+		$out = $xl;
+	} elseif ( 'PK' === substr( $head, 0, 2 ) && class_exists( 'ZipArchive' ) ) {   // .docx
 		$z = new ZipArchive();
 		if ( true === $z->open( $path ) ) {
 			$x   = (string) $z->getFromName( 'word/document.xml' );
@@ -2409,11 +2543,42 @@ function csa_sn_text_blocks( $raw ) {
 	if ( function_exists( 'csa_bijoy_looks' ) && csa_bijoy_looks( $raw ) ) {
 		$raw = csa_sn_fix_lines( $raw, true );
 	}
-	list( $tb, $raw ) = csa_sn_table_split( $raw );
-	if ( '' === trim( $raw ) ) {
-		return csa_sn_clean_blocks( $tb );
+	list( $tb, $rest, $seq ) = csa_sn_table_split( $raw );
+	if ( ! $tb ) {
+		return '' === trim( $rest ) ? array() : csa_sn_text_blocks_ai( $rest );
 	}
-	return array_merge( csa_sn_clean_blocks( $tb ), csa_sn_text_blocks_ai( $raw ) );
+	// Keep the source order: text, table, text, table… A short last line before a table (e.g. "চতুর্থ শ্রেণি") becomes that table's heading.
+	$out  = array();
+	$buf  = array();
+	$flush = function ( $heading = '' ) use ( &$buf, &$out ) {
+		if ( $buf ) {
+			$txt = implode( "\n", $buf );
+			if ( mb_strlen( $txt ) > 140 ) {
+				$out = array_merge( $out, csa_sn_text_blocks_ai( $txt ) );
+			} else {
+				$out = array_merge( $out, csa_sn_clean_blocks( array( array( 't' => 'text', 'h' => '', 'body' => $txt ) ) ) );
+			}
+		}
+		$buf = array();
+	};
+	foreach ( $seq as $it ) {
+		if ( 'line' === $it[0] ) {
+			$buf[] = $it[1];
+			continue;
+		}
+		$t = $tb[ $it[1] ];
+		if ( $buf ) {
+			$last = end( $buf );
+			if ( mb_strlen( $last ) <= 80 && ! preg_match( '/[।?!]$/u', $last ) ) {
+				$t['h'] = $last;
+				array_pop( $buf );
+			}
+		}
+		$flush();
+		$out = array_merge( $out, csa_sn_clean_blocks( array( $t ) ) );
+	}
+	$flush();
+	return $out;
 }
 
 function csa_sn_text_blocks_ai( $raw ) {
@@ -2456,6 +2621,37 @@ add_action( 'wp_ajax_csa_sn_f2t', function () {
 		wp_send_json_error( $raw->get_error_message() );
 	}
 	wp_send_json_success( array( 'blocks' => csa_sn_text_blocks( $raw ), 'chars' => mb_strlen( $raw ) ) );
+} );
+
+/** File (PDF / Excel / Word) → the biggest table in it, for one class of a class-wise result. */
+add_action( 'wp_ajax_csa_sn_f2c', function () {
+	csa_guard( 'chat' );
+	$src = ! empty( $_POST['aid'] ) ? absint( $_POST['aid'] ) : esc_url_raw( wp_unslash( $_POST['url'] ?? '' ) );
+	if ( ! $src ) {
+		wp_send_json_error( 'ফাইল বা লিংক দিন।' );
+	}
+	if ( is_int( $src ) && ! current_user_can( 'edit_post', $src ) ) {
+		wp_send_json_error( 'এই ফাইলে অনুমতি নেই।' );
+	}
+	$raw = csa_sn_file_text( $src );
+	if ( is_wp_error( $raw ) ) {
+		wp_send_json_error( $raw->get_error_message() );
+	}
+	list( $tables ) = csa_sn_table_split( $raw );
+	if ( ! $tables ) {
+		wp_send_json_error( 'ফাইলে কোনো টেবিল পাইনি। নিচের ঘরে টেবিল নিজে লিখে দিন।' );
+	}
+	$best = 0;
+	$cnt  = 0;
+	foreach ( $tables as $k => $t ) {
+		$c = count( csa_sn_lines( $t['body'] ) );
+		if ( $c > $cnt ) {
+			$cnt  = $c;
+			$best = $k;
+		}
+	}
+	$note = count( $tables ) > 1 ? count( $tables ) . 'টি টেবিল পেয়েছি, সবচেয়ে বড়টা নিলাম' : '';
+	wp_send_json_success( array( 'body' => $tables[ $best ]['body'], 'rows' => max( 0, $cnt - 1 ), 'note' => $note ) );
 } );
 
 /** AI picture for a notice, the same image maker as the blog posts. Returns array(id, url) or WP_Error. */

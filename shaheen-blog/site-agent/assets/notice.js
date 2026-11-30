@@ -8,7 +8,7 @@
 	if (Array.isArray(D)) D = {};
 	D.blocks = D.blocks || [];
 	var TYPES = SN.types;
-	var KIND = { cards: 'তথ্য-কার্ড', list: 'তালিকা (শর্ত ইত্যাদি)', text: 'লেখা', note: 'বিশেষ নোট', image: 'ছবি', buttons: 'বোতাম (আবেদন, PDF, ফেসবুক)', phones: 'ফোন নম্বর', video: 'ভিডিও (YouTube/Facebook)', html: 'নিজের কোড', gform: 'অনলাইন আবেদন ফরম (Google Form)', social: 'ফেসবুক/সোশ্যাল কার্ড', table: 'টেবিল (ফলাফল তালিকা ইত্যাদি)' };
+	var KIND = { cards: 'তথ্য-কার্ড', list: 'তালিকা (শর্ত ইত্যাদি)', text: 'লেখা', note: 'বিশেষ নোট', image: 'ছবি', buttons: 'বোতাম (আবেদন, PDF, ফেসবুক)', phones: 'ফোন নম্বর', video: 'ভিডিও (YouTube/Facebook)', html: 'নিজের কোড', gform: 'অনলাইন আবেদন ফরম (Google Form)', social: 'ফেসবুক/সোশ্যাল কার্ড', table: 'টেবিল (ফলাফল তালিকা ইত্যাদি)', classes: 'ক্লাস-ভিত্তিক ফলাফল (ক্লাসের বোতাম + টেবিল + ফাইল)' };
 	var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
 	function save() { inp.value = JSON.stringify(D); }
@@ -27,7 +27,7 @@
 		];
 	}
 	function blank(t) {
-		return { cards: { t: 'cards', rows: [{ l: '', v: '' }] }, list: { t: 'list', h: '', lines: '' }, text: { t: 'text', h: '', body: '' }, note: { t: 'note', body: '' }, image: { t: 'image', ids: [], urls: [], cap: '' }, social: { t: 'social', h: '', ids: [] }, table: { t: 'table', h: '', body: '' }, buttons: { t: 'buttons', items: [{ label: '', url: '', kind: 'oth' }] }, phones: { t: 'phones', h: '', nums: '' }, video: { t: 'video', h: '', url: '' }, html: { t: 'html', code: '' }, gform: { t: 'gform', h: 'অনলাইনে আবেদন করুন', url: '', height: 900 } }[t];
+		return { cards: { t: 'cards', rows: [{ l: '', v: '' }] }, list: { t: 'list', h: '', lines: '' }, text: { t: 'text', h: '', body: '' }, note: { t: 'note', body: '' }, image: { t: 'image', ids: [], urls: [], cap: '' }, social: { t: 'social', h: '', ids: [] }, table: { t: 'table', h: '', body: '' }, classes: { t: 'classes', h: '', items: [{ label: '', body: '', url: '', kind: '' }] }, buttons: { t: 'buttons', items: [{ label: '', url: '', kind: 'oth' }] }, phones: { t: 'phones', h: '', nums: '' }, video: { t: 'video', h: '', url: '' }, html: { t: 'html', code: '' }, gform: { t: 'gform', h: 'অনলাইনে আবেদন করুন', url: '', height: 900 } }[t];
 	}
 	function cardHint(l) {
 		l = l || '';
@@ -35,7 +35,7 @@
 		if (/সময়|তারিখ|দিন/.test(l)) return { ph: 'যেমন: ১৮ নভেম্বর ২০২৬, রাত ১০টা', tip: '' };
 		return { ph: 'মান লিখুন', tip: '' };
 	}
-	function blankRow(t) { return t === 'cards' ? { l: '', v: '' } : { label: '', url: '', kind: 'oth' }; }
+	function blankRow(t) { return t === 'classes' ? { label: '', body: '', url: '', kind: '' } : t === 'cards' ? { l: '', v: '' } : { label: '', url: '', kind: 'oth' }; }
 	if (!D.type) D.type = TYPES[0] ? TYPES[0].key : '';
 	if (!D.year) D.year = SN.year;
 	if (!D.blocks.length) D.blocks = defaults();
@@ -58,6 +58,10 @@
 			h += '<div class="sn-th">' + (b.urls || []).map(function (u, k) { return '<span><img src="' + esc(u) + '"><button type="button" data-id="' + k + '">✕</button></span>'; }).join('') + '</div><button type="button" class="button" data-pick="1">🖼 ছবি বাছুন / যোগ করুন (একাধিক হতে পারে)</button> <button type="button" class="button" data-aiimg="1">🎨 AI দিয়ে ছবি বানান</button> <span class="description">ছবি যেমনই হোক, পেজে নির্দিষ্ট মাপের ফ্রেমে সুন্দর বসবে।</span> <input data-p="cap" value="' + esc(b.cap) + '" placeholder="ছবির নিচে লেখা (ঐচ্ছিক)">';
 		} else if (b.t === 'table') {
 			h += '<input data-p="h" value="' + esc(b.h || '') + '" placeholder="শিরোনাম (ঐচ্ছিক, যেমন: বৃত্তি প্রাপ্তদের তালিকা)"><textarea data-p="body" rows="8" placeholder="প্রথম লাইনে কলামের নাম, তারপর প্রতি লাইনে একটা সারি। ঘর আলাদা করতে  |  চিহ্ন দিন। যেমন:&#10;ক্রম | নাম | রোল&#10;১ | রহিম | ১০১২">' + esc(b.body || '') + '</textarea>';
+		} else if (b.t === 'classes') {
+			var CL = ['প্রি-ক্যাডেট', 'প্রথম শ্রেণি', 'দ্বিতীয় শ্রেণি', 'তৃতীয় শ্রেণি', 'চতুর্থ শ্রেণি', 'পঞ্চম শ্রেণি', 'ষষ্ঠ শ্রেণি', 'সপ্তম শ্রেণি', 'অষ্টম শ্রেণি', 'নবম শ্রেণি', 'দশম শ্রেণি'];
+			h += '<p class="description">ধাপ ১: নিচে যে যে ক্লাসের ফল আছে, ক্লাসগুলো টিক দিন। ধাপ ২: প্রতিটি ক্লাসের জন্য তার ফাইল (PDF / Excel / Word) বাছুন; টেবিল নিজে তৈরি হবে। পেজে উপরে ক্লাসের বোতাম দেখাবে; বোতামে চাপলে ওই ক্লাসের টেবিল ও ফাইল ডাউনলোড আসবে।</p><input data-p="h" value="' + esc(b.h || '') + '" placeholder="শিরোনাম (ঐচ্ছিক, যেমন: শ্রেণি অনুযায়ী বৃত্তির ফলাফল)"><div class="sn-clp" style="margin:6px 0">' + CL.map(function (c) { var on = (b.items || []).some(function (x) { return x.label === c; }); return '<label style="display:inline-block;margin:2px 10px 2px 0"><input type="checkbox" data-cls="' + esc(c) + '"' + (on ? ' checked' : '') + '> ' + esc(c) + '</label>'; }).join('') + '</div>';
+			h += (b.items || []).map(function (x, k) { return '<div class="sn-r" style="display:block;border:1px solid #d5ddd7;border-radius:8px;padding:8px;margin:6px 0"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-p="items.' + k + '.label" value="' + esc(x.label) + '" placeholder="ক্লাসের নাম" style="max-width:200px"><button type="button" class="button" data-cf="' + k + '">📎 ফাইল বাছুন (PDF / Excel / Word)</button><button type="button" class="button button-small" data-cm="' + k + '" title="উপরে">↑</button><button type="button" class="button button-small" data-cm="' + k + ':d" title="নিচে">↓</button><button type="button" class="button button-small" data-rd="items.' + k + '">✕</button> <span class="description" data-cs="' + k + '">' + (x.url ? '✔ ফাইল আছে' : 'ফাইল বাছা হয়নি') + (x.body ? ' · টেবিলে ' + Math.max(0, x.body.split('\n').length - 1) + ' জন' : '') + '</span></div><input data-p="items.' + k + '.url" value="' + esc(x.url) + '" placeholder="অথবা ফাইলের লিংক পেস্ট করুন (Drive চলবে)" style="width:100%;margin-top:4px"><details style="margin-top:4px"' + (x.body ? '' : ' open') + '><summary>টেবিল (দরকারে বদলান)</summary><textarea data-p="items.' + k + '.body" rows="6" style="width:100%" placeholder="প্রথম লাইনে কলামের নাম, তারপর প্রতি লাইনে একটা সারি; ঘর আলাদা করতে | চিহ্ন">' + esc(x.body || '') + '</textarea><button type="button" class="button button-small" data-cu="' + k + '">🔁 লিংকের ফাইল থেকে টেবিল বানান</button></details></div>'; }).join('');
 		} else if (b.t === 'social') {
 			h += '<input data-p="h" value="' + esc(b.h || '') + '" placeholder="শিরোনাম (ঐচ্ছিক, যেমন: আমাদের ফেসবুক পেজ)"><p class="description">কোনটা দেখাবেন? কিছু না বাছলে সবগুলো চালু কার্ড দেখাবে।</p>' + ((SN.social || []).map(function (x) { return '<label style="display:block;margin:2px 0"><input type="checkbox" data-sc="' + esc(x.id) + '"' + ((b.ids || []).indexOf(x.id) > -1 ? ' checked' : '') + '> ' + esc(x.name || x.id) + '</label>'; }).join('') || '<p>আগে Social কার্ড সেটিংসে কার্ড যোগ করুন।</p>');
 		} else if (b.t === 'buttons') {
@@ -181,6 +185,30 @@
 					draw();
 				};
 			});
+			$$('[data-cls]', el).forEach(function (n) { n.onchange = function () {
+				var c = n.dataset.cls, a = b.items || (b.items = []), k = -1;
+				a.forEach(function (x, q) { if (x.label === c) k = q; });
+				if (n.checked && k < 0) { var emp = -1; a.forEach(function (x, q) { if (emp < 0 && !x.label && !x.body && !x.url) emp = q; }); if (emp > -1) a[emp].label = c; else a.push({ label: c, body: '', url: '', kind: '' }); }
+				if (!n.checked && k > -1) a.splice(k, 1);
+				draw(); save();
+			}; });
+			$$('[data-cm]', el).forEach(function (n) { n.onclick = function () { var pp = n.dataset.cm.split(':'), k = +pp[0], j = pp[1] ? k + 1 : k - 1, a = b.items; if (j < 0 || j >= a.length) return; var t = a[k]; a[k] = a[j]; a[j] = t; draw(); save(); }; });
+			async function cls2t(k, src) {
+				var st = el.querySelector('[data-cs="' + k + '"]'); if (st) st.textContent = '⏳ ফাইল পড়ছি (১ মিনিট পর্যন্ত লাগতে পারে)…';
+				try {
+					var r = await fetch(SN.ajax, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(Object.assign({ action: 'csa_sn_f2c', nonce: SN.nonce }, src)) }), j = await r.json();
+					if (!j.success) { if (st) st.textContent = '⚠ ' + j.data; return; }
+					b.items[k].body = j.data.body; if (j.data.kind) b.items[k].kind = j.data.kind;
+					draw(); save();
+					var st2 = el.querySelector('[data-cs="' + k + '"]'); if (st2) st2.textContent = '✔ টেবিলে ' + j.data.rows + ' জন' + (j.data.note ? ' · ' + j.data.note : '') + ' — মিলিয়ে নিন';
+				} catch (e) { if (st) st.textContent = '⚠ ' + e.message; }
+			}
+			$$('[data-cf]', el).forEach(function (n) { n.onclick = function () {
+				var k = +n.dataset.cf, f = wp.media({ title: 'এই ক্লাসের ফাইল বাছুন (PDF / Excel / Word)', multiple: false });
+				f.on('select', function () { var a = f.state().get('selection').first().toJSON(); b.items[k].url = a.url; b.items[k].kind = /\.xlsx?$/i.test(a.url) ? 'xls' : /\.docx?$/i.test(a.url) ? 'doc' : 'pdf'; cls2t(k, { aid: a.id }); });
+				f.open();
+			}; });
+			$$('[data-cu]', el).forEach(function (n) { n.onclick = function () { var k = +n.dataset.cu; if (!b.items[k].url) { alert('আগে ফাইলের লিংক দিন বা ফাইল বাছুন'); return; } cls2t(k, { url: b.items[k].url }); }; });
 			$$('[data-ra]', el).forEach(function (n) { n.onclick = function () { b[n.dataset.ra].push(blankRow(b.t)); draw(); }; });
 			$$('[data-rd]', el).forEach(function (n) { n.onclick = function () { var pp = n.dataset.rd.split('.'); b[pp[0]].splice(+pp[1], 1); draw(); }; });
 			$$('[data-id]', el).forEach(function (n) { n.onclick = function () { var k = +n.dataset.id; b.ids.splice(k, 1); b.urls.splice(k, 1); draw(); }; });
