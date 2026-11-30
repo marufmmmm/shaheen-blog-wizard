@@ -1280,6 +1280,13 @@ function csa_sn_sum_run( $d ) {
 			}
 		}
 	}
+	foreach ( $d['blocks'] as $b ) {
+		if ( 'classes' === ( $b['t'] ?? '' ) ) {
+			foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
+				$facts[] = 'Class result: ' . ( $it['label'] ?? '' ) . ', ' . max( 0, count( csa_sn_lines( $it['body'] ?? '' ) ) - 1 ) . ' students listed';
+			}
+		}
+	}
 	$sys = 'You write for a school notice page (Bangla). Return ONLY JSON: {"title":"page title in Bangla, max 70 characters: topic + year + branch, no school name repeated","slug":"link in lowercase English letters and hyphens only, 3-6 words, branch place name transliterated, e.g. kumilla-assistant-teacher-2026","summary":"1-2 plain sentences for the notice list","seo_t":"Google title, max 60 characters, topic + year + organisation/branch","seo_d":"Google description, 120-155 characters, says what the notice is, who can apply and the key date","seo_k":"one focus keyword phrase people would search, e.g. মাদারীপুর সহকারী শিক্ষক নিয়োগ ২০২৬"}. Use ONLY the facts given; never invent dates, numbers or names. Plain, warm, no hype.';
 	$m   = csa_sn_pick_model();
 	$r   = csa_jobs_ai_json( $sys, implode( "\n", $facts ), 'Notice: summary', 800, $m && csa_model( $m ) ? array( 'model_key' => $m ) : array() );
@@ -1288,6 +1295,94 @@ function csa_sn_sum_run( $d ) {
 	}
 	return array( 'title' => sanitize_text_field( $r['title'] ?? '' ), 'slug' => sanitize_title( $r['slug'] ?? '' ), 'summary' => sanitize_textarea_field( $r['summary'] ?? '' ), 'seo_t' => sanitize_text_field( $r['seo_t'] ?? '' ), 'seo_d' => sanitize_textarea_field( $r['seo_d'] ?? '' ), 'seo_k' => sanitize_text_field( $r['seo_k'] ?? '' ) );
 }
+
+
+/** A checklist for a finished notice: array of array('ok'=>bool,'msg'=>string). Cheap, no AI. */
+function csa_sn_check( $d ) {
+	$out = array();
+	$add = function ( $ok, $msg ) use ( &$out ) {
+		$out[] = array( 'ok' => (bool) $ok, 'msg' => $msg );
+	};
+	$bl   = (array) ( $d['blocks'] ?? array() );
+	$res  = 'britti_result' === ( $d['type'] ?? '' );
+	$add( '' !== trim( (string) ( $d['branch'] ?? '' ) ), 'শাখার নাম আছে' );
+	$add( '' !== trim( (string) ( $d['title'] ?? '' ) ), 'শিরোনাম আছে (খালি থাকলে সেভের সময় নিজে হবে)' );
+	$add( '' !== trim( (string) ( $d['summary'] ?? '' ) ), 'সারসংক্ষেপ আছে' );
+	$st = mb_strlen( (string) ( $d['seo_t'] ?? '' ) );
+	$sd = mb_strlen( (string) ( $d['seo_d'] ?? '' ) );
+	$add( $st >= 15 && $st <= 70, 'SEO শিরোনাম ' . ( $st ? '(' . $st . ' অক্ষর)' : 'নেই' ) );
+	$add( $sd >= 70 && $sd <= 170, 'মেটা বিবরণ ' . ( $sd ? '(' . $sd . ' অক্ষর)' : 'নেই' ) );
+	$add( '' !== trim( (string) ( $d['seo_k'] ?? '' ) ), 'ফোকাস কিওয়ার্ড আছে' );
+	$empty = 0;
+	$types = array();
+	foreach ( $bl as $b ) {
+		$t       = $b['t'] ?? '';
+		$types[] = $t;
+		if ( ( 'list' === $t && '' === trim( (string) ( $b['lines'] ?? '' ) ) ) || ( 'note' === $t && '' === trim( (string) ( $b['body'] ?? '' ) ) ) || ( 'text' === $t && '' === trim( (string) ( $b['body'] ?? '' ) ) && '' === trim( (string) ( $b['h'] ?? '' ) ) ) || ( 'table' === $t && '' === trim( (string) ( $b['body'] ?? '' ) ) ) ) {
+			$empty++;
+		}
+	}
+	$add( 0 === $empty, $empty ? $empty . 'টা খালি অংশ আছে — মুছে দিন' : 'খালি অংশ নেই' );
+	if ( $res ) {
+		$cl = null;
+		foreach ( $bl as $b ) {
+			if ( 'classes' === ( $b['t'] ?? '' ) ) {
+				$cl = $b;
+			}
+		}
+		if ( ! $cl ) {
+			$add( false, 'ক্লাস-ভিত্তিক ফলাফল অংশ নেই' );
+		} else {
+			$tot = 0;
+			$labs = array();
+			foreach ( (array) $cl['items'] as $it ) {
+				$lab = trim( (string) ( $it['label'] ?? '' ) );
+				$ln  = csa_sn_lines( $it['body'] ?? '' );
+				$n   = max( 0, count( $ln ) - 1 );
+				$tot += $n;
+				$add( '' !== $lab, ( $lab ?: 'নামহীন ক্লাস' ) . ': ক্লাসের নাম ' . ( '' !== $lab ? 'আছে' : 'দিন' ) );
+				$add( $n > 0, ( $lab ?: '?' ) . ': টেবিলে ' . ( $n ? csa_sn_bn( $n ) . ' জন' : 'কোনো সারি নেই' ) );
+				$add( '' !== trim( (string) ( $it['url'] ?? '' ) ), ( $lab ?: '?' ) . ': ডাউনলোড ফাইল ' . ( trim( (string) ( $it['url'] ?? '' ) ) ? 'আছে' : 'নেই' ) );
+				$hd = $ln ? $ln[0] : '';
+				$dup = 0;
+				foreach ( array_slice( $ln, 1 ) as $l ) {
+					if ( $l === $hd ) {
+						$dup++;
+					}
+				}
+				if ( $dup ) {
+					$add( false, ( $lab ?: '?' ) . ': হেডার সারি ' . $dup . ' বার ফিরে এসেছে' );
+				}
+				$labs[] = $lab;
+			}
+			$add( count( $labs ) === count( array_unique( $labs ) ), 'ক্লাসের নাম আলাদা আলাদা' );
+			$txt = '';
+			foreach ( $bl as $b ) {
+				if ( 'cards' === ( $b['t'] ?? '' ) ) {
+					foreach ( (array) $b['rows'] as $r ) {
+						$txt .= ' ' . ( $r['v'] ?? '' );
+					}
+				}
+			}
+			$txt = strtr( $txt, array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) );
+			if ( preg_match_all( '/\d+/', $txt, $m ) && $tot ) {
+				$cnts = array();
+				foreach ( (array) $cl['items'] as $it ) {
+					$cnts[] = (string) max( 0, count( csa_sn_lines( $it['body'] ?? '' ) ) - 1 );
+				}
+				$bad = array_diff( $cnts, $m[0] );
+				$add( ! $bad && true, 'কার্ডের সংখ্যা টেবিলের সাথে ' . ( $bad ? 'মেলে না (টেবিলে ' . csa_sn_bn( implode( ', ', $cnts ) ) . ' জন)' : 'মেলে' ) );
+			}
+
+		}
+	}
+	return $out;
+}
+
+add_action( 'wp_ajax_csa_sn_check', function () {
+	csa_guard( 'chat' );
+	wp_send_json_success( csa_sn_check( csa_sn_clean( json_decode( wp_unslash( $_POST['data'] ?? '' ), true ) ) ) );
+} );
 
 /** Claude writes the short summary and the Google/SEO fields from what is already in the form. */
 add_action( 'wp_ajax_csa_sn_sum', function () {

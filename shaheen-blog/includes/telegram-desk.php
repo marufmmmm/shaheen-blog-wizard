@@ -2486,6 +2486,15 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
             }
         }
     }
+    if (function_exists('csa_sn_sum_run')) {   // the SEO is written last, from the finished page (tables, class files and all)
+        $sr = csa_sn_sum_run($d);
+        if (!is_wp_error($sr)) {
+            foreach (array('summary', 'seo_t', 'seo_d', 'seo_k') as $k1) {
+                if (!empty($sr[$k1])) { $d[$k1] = $sr[$k1]; }
+            }
+            update_post_meta($id, '_sn', wp_slash($d));
+        }
+    }
     if (function_exists('csa_seo_set') && function_exists('csa_seo_plugin') && csa_seo_plugin()) {
         csa_seo_set($id, array('title' => $d['seo_t'], 'description' => $d['seo_d'], 'keyword' => $d['seo_k']), 'Notice SEO');
     }
@@ -2501,8 +2510,16 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
             wp_delete_attachment($gid, true);
         }
     }
+    $chk = '';
+    if (function_exists('csa_sn_check')) {   // final check of the finished notice
+        $bad = array();
+        foreach (csa_sn_check($d) as $c1) {
+            if (!$c1['ok']) { $bad[] = '• ' . esc_html($c1['msg']); }
+        }
+        $chk = $bad ? "\n\n⚠️ <b>Check found:</b>\n" . implode("\n", $bad) . "\nOpen the page editor to fix." : "\n\n✅ Checked: SEO, tables, files and cards all look fine.";
+    }
     $url = 'publish' === $status ? get_permalink($id) : admin_url('post.php?post=' . $id . '&action=edit');
-    return array('id' => $id, 'url' => $url, 'msg' => ('publish' === $status ? '✅ Notice published' : '📝 Notice saved as a draft (not published)') . ":\n<b>" . esc_html($title) . "</b>\n" . esc_url($url) . ($d['expiry'] ? "\nDeadline: " . esc_html($d['expiry']) : '') . "\n\n💡 The AI can misread things, so please double-check dates and numbers.");
+    return array('id' => $id, 'url' => $url, 'msg' => ('publish' === $status ? '✅ Notice published' : '📝 Notice saved as a draft (not published)') . ":\n<b>" . esc_html($title) . "</b>\n" . esc_url($url) . ($d['expiry'] ? "\nDeadline: " . esc_html($d['expiry']) : '') . "\n\n💡 The AI can misread things, so please double-check dates and numbers." . $chk);
 }
 
 /* ------------------------------------------------------------ blog */

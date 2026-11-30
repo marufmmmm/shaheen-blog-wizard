@@ -139,7 +139,7 @@
 			'<h3>পেজের অংশ (ওপর থেকে নিচে এই ক্রমে দেখাবে)</h3><div id="sn-bl">' + D.blocks.map(blockHTML).join('') + '</div>' +
 			'<p class="sn-add">যোগ করুন: <select id="sn-addk">' + Object.keys(KIND).filter(function (k) { return !(isRes() && k === 'buttons'); }).map(function (k) { return '<option value="' + k + '">' + KIND[k] + '</option>'; }).join('') + '</select> <button type="button" class="button" id="sn-addb">+ অংশ যোগ</button></p>' +
 			(isRes() ? aiBox : '') +
-			'<div class="sn-seo"><h3>✨ শিরোনাম, লিংক ও Google (SEO) — AI দিয়ে লিখুন</h3><p class="description">সব ঘরের পাশে আলাদা ✨AI বাটন আছে, চাইলে একটা একটা করে লেখান, বা নিচের বড় বাটনে সব একসাথে। প্রতিবার চাপলে নতুন করে লেখে। সব ঘর নিজে বদলানোও যায়। খালি রাখলে সেভের সময় নিজে পূরণ হবে।</p>' +
+			'<div class="sn-seo"><h3>✨ শিরোনাম, লিংক ও Google (SEO) — AI দিয়ে লিখুন</h3><p class="description"><b>আগে ফাইল ও সব অংশ ঠিক করুন, সবার শেষে এই লেখা লেখান</b> — তাহলে AI ক্লাসের ফাইল ও টেবিল দেখে লিখবে। সব ঘরের পাশে আলাদা ✨AI বাটন আছে, চাইলে একটা একটা করে লেখান, বা নিচের বড় বাটনে সব একসাথে। প্রতিবার চাপলে নতুন করে লেখে। সব ঘর নিজে বদলানোও যায়। খালি রাখলে সেভের সময় নিজে পূরণ হবে।</p>' +
 			'<p><button type="button" class="button button-primary button-large" data-aif="all">✨ সব ঘর AI দিয়ে লিখুন</button> <span id="sn-summsg"></span></p>' +
 			aif('পোস্টের শিরোনাম', 'title', '<input id="sn-title" value="' + esc(D.title || '') + '" placeholder="খালি রাখলে বিষয় + সাল + শাখা থেকে হবে">') +
 			aif('লিংক (ইংরেজি, যেমন kumilla-assistant-teacher-2026)', 'slug', '<input id="sn-slug" value="' + esc(D.slug || '') + '" placeholder="kumilla-assistant-teacher-2026">') +
@@ -147,6 +147,7 @@
 			aif('SEO শিরোনাম (Google-এ যা দেখাবে, ~৬০ অক্ষর)', 'seo_t', '<input id="sn-st" value="' + esc(D.seo_t || '') + '">') +
 			aif('মেটা বিবরণ (~১২০-১৫৫ অক্ষর)', 'seo_d', '<textarea id="sn-sd" rows="2">' + esc(D.seo_d || '') + '</textarea>') +
 			aif('ফোকাস কিওয়ার্ড', 'seo_k', '<input id="sn-sk" value="' + esc(D.seo_k || '') + '" placeholder="যেমন: কুমিল্লা সহকারী শিক্ষক নিয়োগ ২০২৬">') + '</div>' +
+			'<div class="sn-seo"><h3>✅ যাচাই — সব ঠিক আছে কি?</h3><p><button type="button" class="button button-primary" id="sn-chkb">✅ নোটিশ যাচাই করুন</button> <span id="sn-chkm" class="description">AI দিয়ে ঘর পূরণ ও SEO লেখার পর নিজে চলে; চাইলে আবার চাপুন</span></p><ul id="sn-chkl" style="margin:6px 0 0 18px;list-style:none"></ul></div>' +
 			'<p class="sn-det"><label><input type="checkbox" id="sn-det"' + (D.detached ? ' checked' : '') + '> হাতে পুরো HTML এডিট করব (ফর্ম থেকে আলাদা হবে, এরপর শুধু WordPress এডিটরে বদলাবে)</label></p>';
 		var ed = document.getElementById('postdivrich'); if (ed) ed.style.display = D.detached ? '' : 'none';
 		bind();
@@ -176,6 +177,7 @@
 		q('#sn-det').onchange = function () { D.detached = this.checked ? 1 : 0; save(); };
 		q('#sn-addb').onclick = function () { D.blocks.push(blank(q('#sn-addk').value)); draw(); };
 		q('#sn-aigo').onclick = go;
+		q('#sn-chkb').onclick = function () { check(); };
 		if (q('#sn-f2t')) q('#sn-f2t').onclick = function () {
 			if (!window.wp || !wp.media) return;
 			var f = wp.media({ title: 'PDF বা Word ফাইল বাছুন (একাধিক হতে পারে)', multiple: true });
@@ -263,6 +265,17 @@
 		f.open();
 	}
 
+	async function check() {
+		var m = document.getElementById('sn-chkm'), l = document.getElementById('sn-chkl'); if (!m || !l) return;
+		m.textContent = 'যাচাই করছি…';
+		try {
+			var r = await fetch(SN.ajax, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'csa_sn_check', nonce: SN.nonce, data: JSON.stringify(D) }) }), j = await r.json();
+			if (!j.success) { m.textContent = '⚠ ' + j.data; return; }
+			var bad = j.data.filter(function (x) { return !x.ok; }).length;
+			m.innerHTML = bad ? '<b style="color:#b42318">⚠ ' + bad + 'টা বিষয় ঠিক করা দরকার</b>' : '<b style="color:#14532d">✅ সব ঠিক আছে</b>';
+			l.innerHTML = j.data.map(function (x) { return '<li style="color:' + (x.ok ? '#14532d' : '#b42318') + '">' + (x.ok ? '✔ ' : '✖ ') + esc(x.msg) + '</li>'; }).join('');
+		} catch (e) { m.textContent = '⚠ ' + e.message; }
+	}
 	async function aiSeo(only) {
 		var m = app.querySelector('#sn-summsg'); m.textContent = 'লিখছি…';
 		$$('[data-aif]').forEach(function (b) { b.disabled = true; });
@@ -270,7 +283,7 @@
 			var r = await fetch(SN.ajax, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'csa_sn_sum', model: curModel(), nonce: SN.nonce, data: JSON.stringify(D) }) }), j = await r.json();
 			if (!j.success) { m.textContent = '⚠ ' + j.data; $$('[data-aif]').forEach(function (b) { b.disabled = false; }); return; }
 			['title', 'slug', 'summary', 'seo_t', 'seo_d', 'seo_k'].forEach(function (k) { if (j.data[k] && (only === 'all' || only === k)) D[k] = j.data[k]; });
-			draw(); app.querySelector('#sn-summsg').textContent = '✓ লেখা হয়েছে, দেখে নিন';
+			draw(); app.querySelector('#sn-summsg').textContent = '✓ লেখা হয়েছে, দেখে নিন'; check();
 		} catch (e) { m.textContent = '⚠ ' + e.message; $$('[data-aif]').forEach(function (b) { b.disabled = false; }); }
 	}
 
@@ -319,7 +332,7 @@
 					if (e) { e.url = x.url; if (x.label) e.label = x.label; } else bt.items.push({ label: x.label || 'লিংক', url: x.url, kind: x.kind || 'oth' });
 				});
 			}
-			draw(); app.querySelector('#sn-aimsg').textContent = '✓ পূরণ হয়েছে, মিলিয়ে নিন';
+			draw(); app.querySelector('#sn-aimsg').textContent = '✓ পূরণ হয়েছে, মিলিয়ে নিন'; check();
 		} catch (e) { msg.textContent = '⚠ ' + e.message; btn.disabled = false; }
 	}
 	draw();
