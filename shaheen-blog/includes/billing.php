@@ -57,7 +57,7 @@ function sb_feature_badge($feature) {
     if (in_array($feature, array('api_adjust', 'legacy'), true)) {
         return '';
     }
-    return ' <span style="background:#e6f4ea;color:#14532d;border-radius:9px;padding:1px 7px;font-size:11px">🤖 AI</span>';
+    return ' <span style="background:#14532d;color:#fff;border-radius:999px;padding:3px 11px;font-size:13px;font-weight:700;letter-spacing:.3px;white-space:nowrap">🤖 AI</span>';
 }
 
 /** Fee for one automatic look (no AI): next price from a fixed 500-long list (0.007-0.013 USD), one per charge. */
