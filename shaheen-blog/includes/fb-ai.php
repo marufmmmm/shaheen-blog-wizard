@@ -339,6 +339,7 @@ function sb_fbai_style() {
         . "২২. \"ফ্রি ক্যাডেট কোচিং\": ফ্রি কোচিং নেই, তবে আমাদের লেখাপড়ার ধরন, শিক্ষকের মান, অনলাইন কোচিংয়ের ধরন ইত্যাদি জানতে ঠিকানা ও ফোন নম্বর দিয়ে বলো; ৩-৫ দিনের ফ্রি ট্রায়াল ক্লাসে অংশগ্রহণের জন্য স্বাগত জানানো যেতে পারে।\n"
         . "২৩. বৃত্তি পরীক্ষার ফল: কোনো শাখার ফল প্রকাশিত হয়ে থাকলে ওয়েবসাইটের লিংক দাও। প্রকাশিত না হয়ে থাকলে (কবে/কখন দেবেন জিজ্ঞেস করলে) মালিকের অনুমোদিত উত্তরগুলোর ধাঁচ হুবহু অনুসরণ করো, শুধু জায়গার নাম বদলাও: \"{জায়গা} শাখার বৃত্তির ফলাফল পেতে শাহীন শিক্ষা পরিবারের ফেসবুক পেজে চোখ রাখুন; শীঘ্রই ফলাফল প্রদান করা হবে ইনশাআল্লাহ।\" \"নির্দিষ্ট তারিখ জানানো যাচ্ছে না\", \"খবর পাইনি\", নিজের আবেগ বা বাড়তি বাক্য যোগাবে না। ক্লাস ১ বৃত্তির সাজেশন চাইলে নিকটবর্তী শাখায় যোগাযোগ করতে বলো এবং শাখার লিংক দাও।\n"
         . "৩৯. না জানা বিষয়ে (যেমন কোন ক্লাসের পরীক্ষা হয়েছিল, অথচ পোস্টের ক্যাপশনে নেই): নিজে অনুমান করবে না, শাখার ঠিকানা-ফোনও জুড়ে দেবে না। শুধু বলো পোস্ট/নোটিশে যা আছে সেটুকু, আর বিস্তারিত জানতে পেজে মেসেজ করতে বলো। উত্তর \"তথ্য আমাদের কাছে নেই\" দিয়ে শুরু করবে না।\n"
+        . "৪০. শুধু অভিনন্দন/শুভেচ্ছা/দোয়া/প্রশংসার কমেন্টে সর্বোচ্চ একটি ছোট বাক্যে (১২-২০ শব্দ) আন্তরিক ও ভিন্ন ভিন্ন ভাষায় উত্তর দাও; প্রতিবার \"ধন্যবাদ\" দিয়ে শুরু করবে না; আগের উত্তরের ধাঁচ কপি করবে না; ফল/তারিখ/শাখা নিয়ে নতুন তথ্য বা প্রতিশ্রুতি দেবে না।\n"
         . "২৪. মডেল টেস্ট/পুরোনো প্রশ্ন: শাহীন ক্যাডেট কোচিংয়ে যুক্ত হলে ক্লাস টেস্ট ও মডেল টেস্ট দেওয়ার সুযোগ আছে; অনলাইন ক্যাডেট কোচিংয়ের সাথেও যুক্ত হওয়া যায় (https://shaheen.edu.bd/cadet-online/)।\n"
         . "২৫. বই/গাইড/কভার পেজ: মডেল টেস্ট, ক্যাডেট গাইড, জ্যামিতি গাইড কিনতে ভিজিট করুন https://store.shaheen.edu.bd ; বইয়ের ডেমো ওয়েবসাইটে দেওয়া আছে।\n"
         . "২৬. প্রতিটি উত্তরের শব্দ ও বাক্যগঠন আলাদা রাখো; একই কথা বারবার একই শব্দে লিখবে না। উত্তর দেওয়া হচ্ছে পেজের পক্ষ থেকে (শাহীন শিক্ষা পরিবার)।\n"
@@ -456,7 +457,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
         return array('skip' => true, 'why' => $hold, 'hold' => true);
     }
     $why = sb_fbai_social_reason($msg);
-    if ('' !== $why && (!$dm || 'শুধু ইমোজি/স্টিকার' === $why)) {
+    if ('' !== $why && 'শুধু ইমোজি/স্টিকার' === $why) {   // emoji only: a like is enough; thanks / praise now get a short written reply too
         return array('skip' => true, 'why' => $why);
     }
     $c   = sb_share_cfg();
@@ -679,7 +680,7 @@ function sb_page_fbmemory() {
             <b>🤖 অটো উত্তর (আপনি না দেখলেও AI নিজে পাঠাবে)</b>
             <p style="margin:6px 0"><label><input type="checkbox" id="fa-c" <?php checked((int) get_option('sb_fbai_auto_c', 0), 1); ?>> কমেন্টের উত্তর নিজে দেবে</label><br>
             <label><input type="checkbox" id="fa-m" <?php checked((int) get_option('sb_fbai_auto_m', 0), 1); ?>> মেসেঞ্জার মেসেজের উত্তর নিজে দেবে (২৪ ঘণ্টার মধ্যের মেসেজ)</label></p>
-            <p class="description" style="margin:0">প্রতি ৩ ঘণ্টায় একবার নতুন কমেন্ট/মেসেজ দেখে। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
+            <p class="description" style="margin:0">প্রতি ১ ঘণ্টায় একবার সব নতুন কমেন্ট/মেসেজ দেখে (ধন্যবাদ/শুভেচ্ছার কমেন্টে ছোট উত্তর ও লাইক, শুধু ইমোজিতে লাইক)। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
             <?php $lr = (array) get_option('sb_fbai_auto_last', array()); if ($lr) { echo '<br>সর্বশেষ চালানো: ' . esc_html(wp_date('d M, H:i', (int) ($lr['t'] ?? 0))) . ' · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . esc_html((string) $lr['err']) : ''); } ?></p>
             <p style="margin:6px 0"><b>উত্তর লেখার AI:</b> <select id="fa-model"><?php $cm = (string) get_option('sb_fbai_model', 'gpt-terra'); foreach (array('gpt-terra' => 'GPT Terra (সাশ্রয়ী, ডিফল্ট)', 'sonnet55' => 'Claude Sonnet 5.5 (বাংলায় ভালো, ২× খরচ)', 'opus' => 'Claude Opus (৪× খরচ)', 'gpt-astra' => 'GPT-6 Astra (সবচেয়ে দামি, ১০× খরচ)') as $k => $l) { echo '<option value="' . esc_attr($k) . '"' . selected($cm, $k, false) . '>' . esc_html($l) . '</option>'; } ?></select> <span id="fa-model2" class="description"></span></p>
             <p style="margin:6px 0 0"><button type="button" class="button" id="fa-now">🔄 এখনই নতুন কমেন্ট দেখুন ও উত্তর দিন</button> <span id="fa-now2" class="description"><?php $nx = wp_next_scheduled('sb_fbai_auto_tick'); echo $nx ? 'পরের স্বয়ংক্রিয় চালানো: ' . esc_html(wp_date('H:i', $nx)) : ''; ?></span></p>
@@ -690,7 +691,7 @@ function sb_page_fbmemory() {
             <table class="widefat striped" style="margin-top:6px"><thead><tr><th>তারিখ</th><th>কমেন্টে উত্তর</th><th>মেসেঞ্জারে উত্তর</th><th>👍 লাইক</th><th>উত্তর লাগেনি</th><th>🚩 ফ্ল্যাগ</th><th>সমস্যা</th></tr></thead><tbody>
             <?php foreach (array_slice($dl, 0, 30, true) as $dk => $dv) { echo '<tr><td>' . esc_html($dk) . '</td><td>' . (int) ($dv['rep'] ?? 0) . '</td><td>' . (int) ($dv['msg'] ?? 0) . '</td><td>' . (int) ($dv['like'] ?? 0) . '</td><td>' . (int) ($dv['skip'] ?? 0) . '</td><td>' . (int) ($dv['flag'] ?? 0) . '</td><td>' . ((int) ($dv['err'] ?? 0) ? '⚠ ' . (int) $dv['err'] . ' · ' . esc_html((string) ($dv['note'] ?? '')) : '—') . '</td></tr>'; } if (!$dl) { echo '<tr><td colspan="7">এখনো কিছু হয়নি।</td></tr>'; } ?>
             </tbody></table>
-            <p class="description" style="margin:6px 0 0">ধন্যবাদ/মাশাআল্লাহ/ইমোজি কমেন্টে উত্তর লেখা হয় না; পেজ থেকে 👍 লাইক দেওয়া হয়, প্রতি পোস্টে সর্বোচ্চ ৫০টি। প্রশ্ন থাকলে উত্তর যায়। (ফেসবুকের API শুধু 👍 লাইক দিতে দেয়, ❤️/🤗 নয়।)</p>
+            <p class="description" style="margin:6px 0 0">শুধু ইমোজি কমেন্টে উত্তর লেখা হয় না (লাইক দেওয়া হয়); পেজ থেকে 👍 লাইক দেওয়া হয়, প্রতি পোস্টে সর্বোচ্চ ৫০টি। প্রশ্ন থাকলে উত্তর যায়। (ফেসবুকের API শুধু 👍 লাইক দিতে দেয়, ❤️/🤗 নয়।)</p>
         </details>
         <?php $sk = (array) get_option('sb_fbai_skips', array()); if ($sk) { ?>
         <details style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>🚫 যে কমেন্টে উত্তর লেখা হয়নি (কারণসহ) — <?php echo (int) count($sk); ?></b></summary>
@@ -749,6 +750,7 @@ function sb_page_fbmemory() {
 add_filter('cron_schedules', function ($s) {
     $s['sb_5min'] = array('interval' => 300, 'display' => 'Every 5 minutes');
     $s['sb_3hr']  = array('interval' => 3 * HOUR_IN_SECONDS, 'display' => 'Every 3 hours');
+    $s['sb_1hr']  = array('interval' => HOUR_IN_SECONDS, 'display' => 'Every hour');
     return $s;
 });
 
@@ -787,12 +789,12 @@ add_action('wp_ajax_sb_fbai_runnow', function () {
 function sb_fbai_auto_schedule() {
     $on  = (int) get_option('sb_fbai_auto_c', 0) || (int) get_option('sb_fbai_auto_m', 0);
     $ts  = wp_next_scheduled('sb_fbai_auto_tick');
-    if ($ts && 'sb_3hr' !== wp_get_schedule('sb_fbai_auto_tick')) {
-        wp_unschedule_event($ts, 'sb_fbai_auto_tick');   // was every 5 minutes: now every 3 hours
+    if ($ts && 'sb_1hr' !== wp_get_schedule('sb_fbai_auto_tick')) {
+        wp_unschedule_event($ts, 'sb_fbai_auto_tick');   // now once an hour: every new comment of the last hour is answered
         $ts = false;
     }
     if ($on && !$ts) {
-        wp_schedule_event(time() + 120, 'sb_3hr', 'sb_fbai_auto_tick');
+        wp_schedule_event(time() + 120, 'sb_1hr', 'sb_fbai_auto_tick');
     } elseif (!$on && $ts) {
         wp_unschedule_event($ts, 'sb_fbai_auto_tick');
     }
@@ -895,14 +897,16 @@ function sb_fbai_auto_run($force_page = '') {
     if (get_transient('sb_fbai_auto_lock')) {
         return;
     }
-    set_transient('sb_fbai_auto_lock', 1, 280);
+    set_transient('sb_fbai_auto_lock', 1, 1800);
+    @set_time_limit(0);
+    $t0 = time();
     $c     = sb_share_cfg();
-    $since = (int) get_option('sb_fbai_auto_since', time());
+    $since = min((int) get_option('sb_fbai_auto_since', time()), time() - 3 * DAY_IN_SECONDS);   // also comments of the last 3 days that were never answered
     $done  = (array) get_option('sb_fbai_auto_done', array());
     $sent  = 0;
     $likes = 0;
     $err   = '';
-    $max   = 25;
+    $max   = 150;   // every new comment of the hour; what does not fit waits for the next run
     $pages = function_exists('sb_fbpub_pages') ? sb_fbpub_pages() : array();
     foreach ($pages as $pid => $pg) {
         $pid = (string) $pid;
@@ -911,7 +915,7 @@ function sb_fbai_auto_run($force_page = '') {
             continue;
         }
         if ((int) get_option('sb_fbai_auto_c', 0) && $sent < $max) {
-            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.limit(50).order(reverse_chronological){id,message,from,created_time,comments.limit(5){from}}', 'limit' => 12), $tok);
+            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.limit(100).order(reverse_chronological){id,message,from,created_time,comments.limit(5){from}}', 'limit' => 25), $tok);
             if (is_wp_error($p)) {
                 $err = 'কমেন্ট: ' . $p->get_error_message();
             } else {
@@ -940,8 +944,8 @@ function sb_fbai_auto_run($force_page = '') {
                             if ('' !== $msg) { sb_fbai_skiplog($msg, (string) ($cm['from']['name'] ?? ''), 'পেজ আগেই উত্তর দিয়েছে (বা আপনি নিজে দিয়েছেন) / উত্তর না দেওয়ার তালিকায় আছে'); }
                             continue;
                         }
-                        if ($sent >= $max && '' === sb_fbai_social_reason($msg)) {
-                            continue;   // a real question: wait for the next run
+                        if ($sent >= $max || time() - $t0 > 1500) {
+                            continue;   // out of time/quota: the rest waits for the next run
                         }
                         $r = sb_fbai_compose($tok, (string) $post['id'], mb_substr($msg, 0, 1000), 'comment');
                         if (is_wp_error($r)) {
@@ -976,6 +980,13 @@ function sb_fbai_auto_run($force_page = '') {
                             continue;
                         }
                         $sent++;
+                        if ('' !== sb_fbai_social_reason($msg) && $likes < 60) {   // thanks / praise: a like as well as the answer
+                            $lk2 = sb_fbai_like($c, $cid, $tok, (string) $post['id']);
+                            if (true === $lk2) {
+                                $likes++;
+                            }
+                        }
+                        sleep(mt_rand(3, 8));   // not a burst of replies
                         sb_fbai_day('rep');
                         sb_fbai_auto_log($msg, (string) $r['reply'], $r, (string) $post['id'], $cid, (string) ($cm['from']['name'] ?? ''), (string) ($w['id'] ?? ''), $pid);
                     }
