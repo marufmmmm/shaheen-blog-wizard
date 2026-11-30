@@ -75,13 +75,7 @@ function csa_sn_secs( $id ) {
 
 /** Model chosen on the notice screen; remembered as the default for next time. */
 function csa_sn_pick_model() {
-	$m = isset( $_POST['model'] ) ? sanitize_key( wp_unslash( $_POST['model'] ) ) : (string) csa_sn_opt( 'model' );
-	if ( isset( $_POST['model'] ) && $m !== (string) csa_sn_opt( 'model' ) && ( '' === $m || csa_model( $m ) ) ) {
-		$o          = csa_sn_opts();
-		$o['model'] = $m;
-		update_option( CSA_SN_OPT, $o, false );
-	}
-	return $m && csa_model( $m ) ? $m : '';
+	return csa_model( 'gpt-terra' ) ? 'gpt-terra' : '';   // notices always use GPT (no picker any more)
 }
 
 function csa_sn_opts() {
@@ -270,7 +264,7 @@ function csa_sn_css() {
 		. ".sn-info{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:0 0 12px}.sn-info>div{background:var(--s);border:1px solid #cfe1d2;border-radius:var(--r);padding:12px}.sn-info b{display:block;color:var(--p);font-size:.95em}.sn-info span{display:block;font-weight:700;font-size:1.1em;line-height:1.5}"
 		. ".sn-ck{list-style:none;margin:0;padding:0}.sn-ck li{padding:10px 0 10px 36px;border-bottom:1px dashed #cfd8d1;position:relative}.sn-ck li:last-child{border-bottom:0}.sn-ck li:before{content:'✓';position:absolute;left:0;top:12px;width:25px;height:25px;border-radius:50%;background:var(--p);color:#fff;font-size:15px;display:grid;place-items:center;line-height:1}"
 		. ".sn-note{background:#fff7e0;border-left:4px solid var(--a);padding:10px 14px;border-radius:8px;margin:0 0 12px}.sn-txt p{margin:0 0 .6em}"
-		. ".sn-im{display:grid;gap:10px;margin:0 0 12px}.sn-im img{width:100%;height:auto;border-radius:var(--r);display:block}.sn-im.g2{grid-template-columns:1fr 1fr}.sn-cap{text-align:center;font-size:.85em;color:#556;margin:-6px 0 12px}"
+		. ".sn-im{display:grid;gap:10px;margin:0 0 12px}.sn-im a{display:block;aspect-ratio:3/4;max-height:760px;background:#eef2f7;border-radius:var(--r);overflow:hidden}.sn-im img{width:100%;height:100%;object-fit:contain;border-radius:var(--r);display:block}.sn-im.g2{grid-template-columns:1fr 1fr}.sn-cap{text-align:center;font-size:.85em;color:#556;margin:-6px 0 12px}"
 		. ".sn-pdfm{display:none;margin:0 0 14px}.sn-pdfm a{display:block;border:1px solid #d9e3dc;border-radius:14px;overflow:hidden;background:#f6f8f6;text-decoration:none!important;text-align:center}.sn-pdfm a>img{display:block;width:100%;height:auto;min-height:220px;background:#eef2ee}.sn-pdfm b img{display:inline!important;width:1.1em!important;height:1.1em!important;min-height:0!important;vertical-align:-.15em}.sn-pdfm .ic{display:block;font-size:48px;padding:26px 0 6px}.sn-pdfm b{display:block;background:var(--a);color:#fff;padding:13px;font-size:1.05em}@media(max-width:859px){.sn-pdfv{display:none}.sn-pdfm{display:block}}.sn-chips{position:relative;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-top:6px}.sn-chips .sn-sub{font-size:clamp(17px,4.4vw,26px);padding:3px 16px}.sn-chips .sn-yr{margin-left:0;font-size:clamp(15px,3.8vw,22px);padding:3px 12px}.sn-txt p{font-size:16px!important;line-height:1.8!important;margin:0 0 .6em!important}.sn-txt p:last-child{margin-bottom:0!important}.sn-chips .sn-st{margin-top:0}.sn-brc{display:inline-block;background:rgba(255,255,255,.22);border-radius:999px;padding:3px 14px;font-weight:700;font-size:clamp(14px,3.4vw,18px)}.sn-bt.sn-bt2{font-size:clamp(23px,5.6vw,40px)}.sn-bn{text-align:center!important}.sn-bn .sn-brand,.sn-bn .sn-bt,.sn-bn .sn-pub{text-align:center!important}.sn-adr{margin:0 0 8px;color:#445;font-size:.95em}.sn-call{display:none}@media(max-width:859px){.sn-call{display:flex;position:fixed;left:12px;bottom:14px;z-index:99;align-items:center;gap:6px;background:var(--p);color:#fff!important;text-decoration:none!important;font-weight:700;border-radius:999px;padding:12px 18px;box-shadow:0 4px 14px rgba(0,0,0,.3)}.sn{padding-bottom:64px}}"
 		. ".sn-pdfv{margin:0 0 14px;border:1px solid #d9e3dc;border-radius:14px;overflow:hidden;background:#f6f8f6}.sn-pdfv iframe{display:block;width:100%;height:min(82vh,860px);min-height:480px;border:0}"
 		. ".sn-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 12px}.sn-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:14px 18px;border-radius:12px;font-weight:700;text-decoration:none!important;color:#fff!important;background:var(--p);text-align:center}.sn-btn.pdf{background:var(--a)}.sn-btn.fb{background:#1877f2}.sn-btn.oth{background:var(--k)}"
@@ -1984,7 +1978,7 @@ function csa_sn_settings_screen() {
 		<p><label><input type="checkbox" name="sn[match]" value="1" <?php checked( $o['match'] ); ?>> নোটিশের চওড়া ও দুই পাশ সাইটের header/footer-এর সাথে নিজে থেকে মেলান</label></p>
 		<p><label><input type="checkbox" name="sn[hide_title]" value="1" <?php checked( $o['hide_title'] ); ?>> থিমের নিজের শিরোনাম ও অতিরিক্ত ফাঁকা লুকান (নোটিশ পেজে)</label></p>
 		<p>অতিরিক্ত CSS (ফাঁকা বা থিমের সাথে মিলানোর জন্য, ঐচ্ছিক)<br><textarea name="sn[css]" rows="3" style="width:100%;max-width:640px"><?php echo esc_textarea( $o['css'] ); ?></textarea></p>
-		<p>Claude দিয়ে ঘর পূরণে কোন মডেল <select name="sn[model]"><option value="">স্বয়ংক্রিয় (SEO-র মডেল)</option><?php foreach ( csa_models() as $k => $m ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $o['model'], $k ); ?>><?php echo esc_html( $m['label'] ); ?></option><?php endforeach; ?></select></p>
+		
 		</div>
 		<div class="sn-set"><h2>নোটিশের ধরন</h2><p class="description">প্রতিটি ধরনে নামের পাশে তথ্য-কার্ডের নাম লাইন ধরে লিখুন। নতুন ধরন: নিচের "ধরন যোগ করুন"।</p>
 		<div id="sn-types"><?php foreach ( $o['types'] as $k => $t ) : ?><div class="sn-trow"><input type="hidden" name="sn[types][<?php echo esc_attr( $k ); ?>][key]" value="<?php echo esc_attr( $k ); ?>"><input type="text" name="sn[types][<?php echo esc_attr( $k ); ?>][label]" value="<?php echo esc_attr( $t['label'] ); ?>" placeholder="ধরনের নাম"> <input type="text" name="sn[types][<?php echo esc_attr( $k ); ?>][topic]" value="<?php echo esc_attr( $t['topic'] ); ?>" placeholder="ডিফল্ট বিষয়"> <textarea name="sn[types][<?php echo esc_attr( $k ); ?>][cards]" rows="3" placeholder="তথ্য-কার্ড (প্রতি লাইনে একটা)"><?php echo esc_textarea( $t['cards'] ); ?></textarea> <label><input type="checkbox" name="sn[types][<?php echo esc_attr( $k ); ?>][job]" value="1" <?php checked( ! empty( $t['job'] ) ); ?>> চাকরির বিজ্ঞপ্তি (Google-এ)</label> <select name="sn[types][<?php echo esc_attr( $k ); ?>][style]"><?php foreach ( array( 'job' => 'নীল (নিয়োগ)', 'result' => 'সবুজ (ফলাফল)', 'form' => 'বেগুনি (ফরম)', 'admission' => 'কমলা (ভর্তি)' ) as $sv => $sl ) { echo '<option value="' . esc_attr( $sv ) . '"' . selected( csa_sn_style_of( $k, $t ), $sv, false ) . '>' . esc_html( $sl ) . '</option>'; } ?></select> <button type="button" class="button sn-del">মুছুন</button></div><?php endforeach; ?></div>
@@ -2137,4 +2131,159 @@ add_action( 'wp_ajax_csa_sn_polish', function () {
 	clean_post_cache( $id );
 	do_action( 'litespeed_purge_post', $id );
 	wp_send_json_success( 'ok' );
+} );
+
+
+/* ------------------------------------------------------------ PDF / Word file -> text on the page, AI picture */
+
+/** Raw text of a notice file. A Word file (.docx) is opened directly; a PDF is copied word for word by Gemini. $src = attachment id or URL. */
+function csa_sn_file_text( $src ) {
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	$path = '';
+	$tmp  = false;
+	if ( is_numeric( $src ) ) {
+		$path = get_attached_file( (int) $src );
+	} else {
+		$u   = csa_sn_drive( trim( (string) $src ) );
+		$aid = attachment_url_to_postid( $u );
+		if ( $aid ) {
+			$path = get_attached_file( $aid );
+		} elseif ( preg_match( '#^https?://#i', $u ) ) {
+			$path = download_url( $u, 60 );
+			if ( is_wp_error( $path ) ) {
+				return new WP_Error( 'sn_f', 'ফাইলটা নামানো যায়নি। Drive লিংক "যে কেউ দেখতে পারবে" করা আছে কি দেখুন।' );
+			}
+			$tmp = true;
+		}
+	}
+	if ( ! $path || ! is_file( $path ) || filesize( $path ) < 50 || filesize( $path ) > 12 * 1024 * 1024 ) {
+		return new WP_Error( 'sn_f', 'ফাইল পাওয়া যায়নি বা বেশি বড় (১২ MB-এর বেশি)।' );
+	}
+	$head = (string) file_get_contents( $path, false, null, 0, 4 );
+	$out  = '';
+	if ( 'PK' === substr( $head, 0, 2 ) && class_exists( 'ZipArchive' ) ) {   // .docx
+		$z = new ZipArchive();
+		if ( true === $z->open( $path ) ) {
+			$x = (string) $z->getFromName( 'word/document.xml' );
+			$z->close();
+			$x = str_replace( array( '<w:tab/>', '<w:br/>' ), array( "\t", "\n" ), $x );
+			$x = str_replace( array( '</w:tc>', '</w:p>', '</w:tr>' ), array( "\x01", "\n", "\x02" ), $x );
+			$t = html_entity_decode( wp_strip_all_tags( $x ), ENT_QUOTES | ENT_XML1, 'UTF-8' );
+			$t = str_replace( array( "\n\x01", "\x01" ), ' | ', $t );
+			$t = str_replace( array( " | \x02", "\x02" ), "\n", $t );
+			$out = trim( preg_replace( "/[ \t]+\n/", "\n", preg_replace( "/\n{3,}/", "\n\n", $t ) ) );
+		}
+	} elseif ( '%PDF' === $head ) {
+		$c = function_exists( 'sb_share_cfg' ) ? sb_share_cfg() : array();
+		if ( empty( $c['gem_key'] ) || ! function_exists( 'sb_share_gemini' ) ) {
+			$out = new WP_Error( 'sn_f', 'PDF পড়তে Gemini কী লাগে (সোশ্যাল শেয়ার সেটিংসে দিন)।' );
+		} else {
+			$sys = 'Copy ALL the text of this PDF exactly as written, in reading order. Bangla and English. Do NOT summarize, translate, fix or leave anything out; keep every number, date, name, phone number and punctuation exactly. Tables: one row per line as "column1 | column2 | ...". Keep headings as their own lines. Return ONLY JSON: {"text":"..."}';
+			$GLOBALS['sb_mult_force'] = 1.5;
+			$r = sb_share_gemini( $c, $sys, 'Copy this PDF word for word.', $path, false, 'application/pdf' );
+			unset( $GLOBALS['sb_mult_force'] );
+			$out = is_array( $r ) && ! empty( $r['text'] ) ? trim( (string) $r['text'] ) : new WP_Error( 'sn_f', 'PDF থেকে লেখা পাওয়া যায়নি (ছবির মতো স্ক্যান হলে পোস্টার-ছবি হিসেবে দিন)।' );
+		}
+	}
+	if ( $tmp ) {
+		@unlink( $path );
+	}
+	if ( is_wp_error( $out ) ) {
+		return $out;
+	}
+	return '' !== $out ? $out : new WP_Error( 'sn_f', 'ফাইল থেকে লেখা বের করা যায়নি। শুধু PDF বা Word (.docx) চলে।' );
+}
+
+/** Raw text -> page blocks. The AI only arranges it; if any number is lost the plain text is used instead (nothing is ever dropped). */
+function csa_sn_text_blocks( $raw ) {
+	$raw = trim( (string) $raw );
+	$raw = mb_substr( $raw, 0, 14000 );
+	$sys = 'You arrange the text of a school notice (Bangla/English) into page blocks WITHOUT changing the words. Return ONLY JSON {"blocks":[...]}. Block kinds: {"t":"text","h":"heading or empty","body":"paragraphs, one per line"}, {"t":"list","h":"heading","lines":"one item per line"} for conditions/steps/documents, {"t":"cards","rows":[{"l":"label","v":"value"}]} for date/venue/fee/seat style facts, {"t":"note","body":"..."} for one important warning. STRICT RULES: copy every sentence, number, date, name, phone number and amount EXACTLY as in the source; leave nothing out and add nothing; do not summarize, translate or correct; if something is not in the source, do not mention it at all (never write that it is "not mentioned"); use each fact once only. Keep the source order.';
+	$r   = csa_jobs_ai_json( $sys, $raw, 'Notice: file text', 4000, array( 'model_key' => csa_sn_pick_model() ) );
+	$bl  = is_array( $r ) && ! is_wp_error( $r ) && ! empty( $r['blocks'] ) ? csa_sn_clean_blocks( $r['blocks'] ) : array();
+	$ok  = false;
+	if ( $bl ) {
+		$flat = wp_json_encode( $bl, CSA_JSON );
+		$map  = array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' );
+		$fl   = strtr( $flat, $map );
+		preg_match_all( '/\d{2,}/', strtr( $raw, $map ), $nm );
+		$nums = array_unique( $nm[0] );
+		$miss = 0;
+		foreach ( $nums as $n ) {
+			if ( false === strpos( $fl, $n ) ) {
+				$miss++;
+			}
+		}
+		$ok = ! $nums || 0 === $miss;
+	}
+	if ( ! $ok ) {   // safe fallback: the exact text, paragraph by paragraph
+		$bl = csa_sn_clean_blocks( array( array( 't' => 'text', 'h' => '', 'body' => $raw ) ) );
+	}
+	return $bl;
+}
+
+add_action( 'wp_ajax_csa_sn_f2t', function () {
+	csa_guard( 'chat' );
+	$src = ! empty( $_POST['aid'] ) ? absint( $_POST['aid'] ) : esc_url_raw( wp_unslash( $_POST['url'] ?? '' ) );
+	if ( ! $src ) {
+		wp_send_json_error( 'ফাইল বা লিংক দিন।' );
+	}
+	if ( is_int( $src ) && ! current_user_can( 'edit_post', $src ) ) {
+		wp_send_json_error( 'এই ফাইলে অনুমতি নেই।' );
+	}
+	$raw = csa_sn_file_text( $src );
+	if ( is_wp_error( $raw ) ) {
+		wp_send_json_error( $raw->get_error_message() );
+	}
+	wp_send_json_success( array( 'blocks' => csa_sn_text_blocks( $raw ), 'chars' => mb_strlen( $raw ) ) );
+} );
+
+/** AI picture for a notice, the same image maker as the blog posts. Returns array(id, url) or WP_Error. */
+function csa_sn_ai_picture( $topic, $extra = '' ) {
+	if ( ! function_exists( 'sb_img_call' ) ) {
+		return new WP_Error( 'sn_i', 'ছবি বানানোর সিস্টেম চালু নেই।' );
+	}
+	$topic = mb_substr( trim( wp_strip_all_tags( $topic . ' ' . $extra ) ), 0, 600 );
+	if ( mb_strlen( $topic ) < 6 ) {
+		return new WP_Error( 'sn_i', 'আগে বিষয় বা শিরোনাম লিখুন।' );
+	}
+	$sys = 'You write one image-generation prompt for a school notice picture of Shaheen Education Family (Bangladesh). Return ONLY JSON {"prompt":"...","alt":"Bangla one sentence"}. prompt: English, 70-120 words, a warm realistic scene that fits the notice topic; Bangladeshi students or teachers in a school/campus setting (natural South Asian features and skin tones); portrait composition with calm empty space; NO text, letters, numbers, logos or watermarks anywhere in the picture.';
+	$r   = csa_jobs_ai_json( $sys, $topic, 'Notice: picture prompt', 500, array( 'model_key' => csa_sn_pick_model() ) );
+	if ( is_wp_error( $r ) || empty( $r['prompt'] ) ) {
+		return new WP_Error( 'sn_i', 'ছবির বর্ণনা তৈরি হয়নি, আবার চেষ্টা করুন।' );
+	}
+	$prompt = sanitize_textarea_field( $r['prompt'] );
+	$refs   = array();
+	if ( function_exists( 'sb_uniform_pick' ) ) {
+		list( $refs, $note ) = sb_uniform_pick( 'auto', $topic, 'auto' );
+		if ( $refs ) {
+			$prompt .= "\n\nReference image" . ( count( $refs ) > 1 ? 's 1-' . count( $refs ) : ' 1' ) . ' show the dress to use: copy the garments, colours and style exactly.';
+		}
+	}
+	$model = $refs ? 'gpt-image-2.5-sunburst' : 'gpt-image-2.5-flare';
+	$res   = sb_img_call( $model, $prompt, '1024x1536', 'medium', $refs );
+	if ( function_exists( 'sb_meter_take' ) ) {
+		sb_meter_take();
+	}
+	if ( is_wp_error( $res ) ) {
+		return $res;
+	}
+	list( $bytes, $usage ) = $res;
+	$real = sb_img_cost( $model, $usage );
+	if ( null === $real ) {
+		$real = 0.07;
+	}
+	$id = sb_img_save( $bytes, array( 'alt' => sanitize_text_field( $r['alt'] ?? '' ), 'title' => mb_substr( $topic, 0, 60 ), 'slug' => '' ), 0 );
+	if ( is_wp_error( $id ) ) {
+		return $id;
+	}
+	sb_img_charge( get_current_user_id(), 0, $real );
+	$u = wp_get_attachment_image_src( $id, 'medium' );
+	return array( 'id' => $id, 'url' => $u ? $u[0] : wp_get_attachment_url( $id ) );
+}
+
+add_action( 'wp_ajax_csa_sn_aiimg', function () {
+	csa_guard( 'chat' );
+	$r = csa_sn_ai_picture( sanitize_textarea_field( wp_unslash( $_POST['topic'] ?? '' ) ), sanitize_textarea_field( wp_unslash( $_POST['extra'] ?? '' ) ) );
+	is_wp_error( $r ) ? wp_send_json_error( $r->get_error_message() ) : wp_send_json_success( $r );
 } );

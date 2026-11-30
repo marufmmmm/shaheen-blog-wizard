@@ -55,11 +55,11 @@
 		} else if (b.t === 'note') {
 			h += '<textarea data-p="body" rows="2" placeholder="যেমন: প্রশ্ন থাকলে ফেসবুক পোস্টে কমেন্ট করুন">' + esc(b.body) + '</textarea>';
 		} else if (b.t === 'image') {
-			h += '<div class="sn-th">' + (b.urls || []).map(function (u, k) { return '<span><img src="' + esc(u) + '"><button type="button" data-id="' + k + '">✕</button></span>'; }).join('') + '</div><button type="button" class="button" data-pick="1">🖼 ছবি বাছুন / যোগ করুন (একাধিক হতে পারে)</button> <input data-p="cap" value="' + esc(b.cap) + '" placeholder="ছবির নিচে লেখা (ঐচ্ছিক)">';
+			h += '<div class="sn-th">' + (b.urls || []).map(function (u, k) { return '<span><img src="' + esc(u) + '"><button type="button" data-id="' + k + '">✕</button></span>'; }).join('') + '</div><button type="button" class="button" data-pick="1">🖼 ছবি বাছুন / যোগ করুন (একাধিক হতে পারে)</button> <button type="button" class="button" data-aiimg="1">🎨 AI দিয়ে ছবি বানান</button> <span class="description">ছবি যেমনই হোক, পেজে নির্দিষ্ট মাপের ফ্রেমে সুন্দর বসবে।</span> <input data-p="cap" value="' + esc(b.cap) + '" placeholder="ছবির নিচে লেখা (ঐচ্ছিক)">';
 		} else if (b.t === 'social') {
 			h += '<input data-p="h" value="' + esc(b.h || '') + '" placeholder="শিরোনাম (ঐচ্ছিক, যেমন: আমাদের ফেসবুক পেজ)"><p class="description">কোনটা দেখাবেন? কিছু না বাছলে সবগুলো চালু কার্ড দেখাবে।</p>' + ((SN.social || []).map(function (x) { return '<label style="display:block;margin:2px 0"><input type="checkbox" data-sc="' + esc(x.id) + '"' + ((b.ids || []).indexOf(x.id) > -1 ? ' checked' : '') + '> ' + esc(x.name || x.id) + '</label>'; }).join('') || '<p>আগে Social কার্ড সেটিংসে কার্ড যোগ করুন।</p>');
 		} else if (b.t === 'buttons') {
-			h += b.items.map(function (x, k) { return '<div class="sn-r"><select data-p="items.' + k + '.kind">' + opt('apply', x.kind, 'আবেদন') + opt('pdf', x.kind, 'PDF (Drive লিংক চলবে)') + opt('fb', x.kind, 'ফেসবুক') + opt('oth', x.kind, 'অন্য') + '</select><input data-p="items.' + k + '.label" value="' + esc(x.label) + '" placeholder="বোতামের লেখা"><input data-p="items.' + k + '.url" value="' + esc(x.url) + '" placeholder="লিংক পেস্ট করুন (খালি রাখলে বোতাম দেখাবে না)"><button type="button" class="button button-small" data-rd="items.' + k + '">✕</button></div>'; }).join('') + '<button type="button" class="button button-small" data-ra="items">+ বোতাম</button>';
+			h += b.items.map(function (x, k) { return '<div class="sn-r"><select data-p="items.' + k + '.kind">' + opt('apply', x.kind, 'আবেদন') + opt('pdf', x.kind, 'PDF (Drive লিংক চলবে)') + opt('fb', x.kind, 'ফেসবুক') + opt('oth', x.kind, 'অন্য') + '</select><input data-p="items.' + k + '.label" value="' + esc(x.label) + '" placeholder="বোতামের লেখা"><input data-p="items.' + k + '.url" value="' + esc(x.url) + '" placeholder="লিংক পেস্ট করুন (খালি রাখলে বোতাম দেখাবে না)"><button type="button" class="button button-small" data-rd="items.' + k + '">✕</button>' + (x.kind === 'pdf' && x.url ? '<button type="button" class="button button-small" data-f2u="' + k + '" title="PDF-এর লেখা পেজে লেখা আকারে বসবে, ডাউনলোড বোতামও থাকবে">📝 PDF-এর লেখা পেজে বসান</button>' : '') + '</div>'; }).join('') + '<button type="button" class="button button-small" data-ra="items">+ বোতাম</button>';
 		} else if (b.t === 'phones') {
 			h += '<input data-p="h" value="' + esc(b.h) + '" placeholder="শিরোনাম"><textarea data-p="nums" rows="3" placeholder="মোবাইল নম্বর বা ইমেইল — কমা (,) দিয়ে আলাদা করুন অথবা প্রতি লাইনে একটা। যেমন: 01712-558311, 01800-000000, hr@shaheen.edu.bd">' + esc(b.nums) + '</textarea>';
 		} else if (b.t === 'video') {
@@ -102,7 +102,7 @@
 	function draw() {
 		var t = typ();
 		var brList = '<datalist id="sn-brl">' + SN.branches.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist>';
-		app.innerHTML = '<div class="sn-mdl"><label><b>🤖 AI মডেল (সব AI কাজ এটা দিয়ে হবে):</b> <select id="sn-model"><option value="">স্বয়ংক্রিয় (SEO-র মডেল)</option>' + (SN.models || []).map(function (m) { return '<option value="' + esc(m.k) + '"' + (m.k === SN.model ? ' selected' : '') + '>' + esc(m.l) + '</option>'; }).join('') + '</select></label></div><div class="sn-ai"><b>✨ Claude দিয়ে ঘর পূরণ (ঐচ্ছিক)</b><textarea id="sn-aitx" rows="3" placeholder="ফেসবুক পোস্ট বা নোটিশের লেখা এখানে পেস্ট করুন, অথবা নিচে পোস্টারের ছবি বাছুন। Claude ঘরগুলো পূরণ করে দেবে, আপনি মিলিয়ে নেবেন।"></textarea><button type="button" class="button" id="sn-aipic">🖼 পোস্টারের ছবি বাছুন</button> <span id="sn-aipn">' + (AIM.length ? AIM.length + 'টা ছবি বাছা হয়েছে' : '') + '</span> <button type="button" class="button button-primary" id="sn-aigo">পূরণ করুন</button> <span id="sn-aimsg"></span></div>' +
+		app.innerHTML = '<div class="sn-ai"><b>✨ AI দিয়ে ঘর পূরণ (ঐচ্ছিক)</b><textarea id="sn-aitx" rows="3" placeholder="ফেসবুক পোস্ট বা নোটিশের লেখা এখানে পেস্ট করুন, অথবা নিচে পোস্টারের ছবি বাছুন। AI ঘরগুলো পূরণ করে দেবে, আপনি মিলিয়ে নেবেন।"></textarea><button type="button" class="button" id="sn-aipic">🖼 পোস্টারের ছবি বাছুন</button> <span id="sn-aipn">' + (AIM.length ? AIM.length + 'টা ছবি বাছা হয়েছে' : '') + '</span> <button type="button" class="button button-primary" id="sn-aigo">পূরণ করুন</button> <span id="sn-aimsg"></span><div class="sn-f2t" style="margin-top:8px"><button type="button" class="button" id="sn-f2t">📄 PDF বা Word ফাইল থেকে লেখা বসান</button> <span id="sn-f2tm" class="description">ফাইলের লেখা হুবহু পেজে লেখা আকারে বসবে (PDF বা Word .docx)</span></div></div>' +
 			'<div class="sn-top">' +
 			field('ধরন (<a href="' + esc(SN.settings) + '" target="_blank">নতুন ধরন যোগ / বদল</a>)', '<select id="sn-type">' + TYPES.map(function (x) { return opt(x.key, D.type, esc(x.label)); }).join('') + '</select>') +
 			'<div class="sn-f sn-brbox"><span>🏫 শাখা বাছুন (একটা বা একাধিক — শাখা-পেজের তালিকা থেকে)</span><div id="sn-brchips"></div><input id="sn-brq" type="search" placeholder="🔍 শাখার নাম লিখে খুঁজুন, ক্লিক করে যোগ করুন…" autocomplete="off"><div id="sn-brres" hidden></div></div>' +
@@ -150,6 +150,12 @@
 		q('#sn-det').onchange = function () { D.detached = this.checked ? 1 : 0; save(); };
 		q('#sn-addb').onclick = function () { D.blocks.push(blank(q('#sn-addk').value)); draw(); };
 		q('#sn-aigo').onclick = ai;
+		q('#sn-f2t').onclick = function () {
+			if (!window.wp || !wp.media) return;
+			var f = wp.media({ title: 'PDF বা Word ফাইল বাছুন', multiple: false });
+			f.on('select', function () { var j = f.state().get('selection').first().toJSON(); f2t({ aid: j.id }); });
+			f.open();
+		};
 		$$('[data-aif]').forEach(function (bt) { bt.onclick = function () { aiSeo(bt.dataset.aif); }; });
 		var tt = document.getElementById('title');
 		if (tt && !tt.dataset.sn) { tt.dataset.sn = 1; if (!D.title && tt.value) D.title = tt.value; tt.addEventListener('input', function () { D.title = tt.value; var f = document.getElementById('sn-title'); if (f) f.value = tt.value; save(); }); }
@@ -169,6 +175,18 @@
 			$$('[data-rd]', el).forEach(function (n) { n.onclick = function () { var pp = n.dataset.rd.split('.'); b[pp[0]].splice(+pp[1], 1); draw(); }; });
 			$$('[data-id]', el).forEach(function (n) { n.onclick = function () { var k = +n.dataset.id; b.ids.splice(k, 1); b.urls.splice(k, 1); draw(); }; });
 			$$('[data-sc]', el).forEach(function (n) { n.onchange = function () { var a = b.ids || (b.ids = []), k = a.indexOf(n.dataset.sc); if (n.checked && k < 0) a.push(n.dataset.sc); if (!n.checked && k > -1) a.splice(k, 1); save(); }; });
+			$$('[data-f2u]', el).forEach(function (n) { n.onclick = function () { f2t({ url: b.items[+n.dataset.f2u].url }); }; });
+			$$('[data-aiimg]', el).forEach(function (n) { n.onclick = async function () {
+				var topic = [D.title, D.topic, D.year].filter(Boolean).join(' '), extra = prompt('ছবিতে কী থাকবে? (ঐচ্ছিক, খালি রাখলে বিষয় থেকে AI ঠিক করবে)', '');
+				if (extra === null) return;
+				n.disabled = true; n.textContent = '🎨 ছবি বানাচ্ছি… (১-২ মিনিট)';
+				try {
+					var fd = new URLSearchParams({ action: 'csa_sn_aiimg', nonce: SN.nonce, topic: topic || extra, extra: extra });
+					var r = await fetch(SN.ajax, { method: 'POST', credentials: 'same-origin', body: fd }), j = await r.json();
+					if (!j.success) { alert('⚠ ' + j.data); } else { (b.ids = b.ids || []).push(j.data.id); (b.urls = b.urls || []).push(j.data.url); }
+				} catch (e) { alert('⚠ ' + e.message); }
+				draw();
+			}; });
 			$$('[data-pick]', el).forEach(function (n) { n.onclick = function () { pick(b); }; });
 		});
 	}
@@ -198,6 +216,18 @@
 		} catch (e) { m.textContent = '⚠ ' + e.message; $$('[data-aif]').forEach(function (b) { b.disabled = false; }); }
 	}
 
+	async function f2t(src) {
+		var m = document.getElementById('sn-f2tm');
+		if (m) m.textContent = '⏳ ফাইল পড়ছি (১ মিনিট পর্যন্ত লাগতে পারে)…';
+		try {
+			var fd = new URLSearchParams(Object.assign({ action: 'csa_sn_f2t', nonce: SN.nonce }, src));
+			var r = await fetch(SN.ajax, { method: 'POST', credentials: 'same-origin', body: fd }), j = await r.json();
+			if (!j.success) { if (m) m.textContent = '⚠ ' + j.data; return; }
+			(j.data.blocks || []).forEach(function (b) { D.blocks.push(b); });
+			draw(); save();
+			var m2 = document.getElementById('sn-f2tm'); if (m2) m2.textContent = '✓ ' + j.data.chars + ' অক্ষরের লেখা নিচে "পেজের অংশ"-এ বসেছে। মিলিয়ে নিন, দরকারে সরান বা বদলান।';
+		} catch (e) { if (m) m.textContent = '⚠ ' + e.message; }
+	}
 	async function ai() {
 		var tx = app.querySelector('#sn-aitx').value.trim(), msg = app.querySelector('#sn-aimsg'), btn = app.querySelector('#sn-aigo');
 		if (!tx && !AIM.length) { msg.textContent = 'লেখা পেস্ট করুন অথবা পোস্টারের ছবি বাছুন'; return; }

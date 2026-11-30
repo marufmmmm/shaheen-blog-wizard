@@ -236,7 +236,7 @@ function sb_desk_steps($flow, $d) {
         return array('links', 'confirm');
     }
     if ('notice' === $flow) {
-        return array('type', 'details', 'card', 'confirm');
+        return array_merge(array('type', 'details'), !empty($d['pdf_aid']) ? array('pdftext') : array(), array('card', 'confirm'));
     }
     $pic = array('image');
     if ('pick' === ($d['imgmode'] ?? '')) {
@@ -363,6 +363,8 @@ function sb_desk_ask($m, $s) {
             $n = count($s['d']['aids'] ?? array());
             $tl = ($s['d']['type'] ?? '') !== '' ? (csa_sn_opt('types')[$s['d']['type']]['label'] ?? '') : 'General';
             return sb_desk_say($m, "📝 <b>" . esc_html($tl) . " notice</b>\nStep 1: Copy the list below.\nStep 2: Fill it in and send it as one message.\n\n" . sb_desk_template($s['d']['type'] ?? '') . ($n ? "\n\n✅ Received so far: " . $n . ' picture(s)' . (!empty($s['d']['text']) ? ' and your text' : '') : ''), array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
+        case 'pdftext':
+            return sb_desk_say($m, "📝 <b>Put the PDF's text on the page too?</b>\nThe words are copied exactly and shown as normal text (good for Google). The download button stays anyway.", array(array(sb_desk_btn('✅ Yes, show text too', 'pt:1'), sb_desk_btn('➡️ No, only the button', 'skip')), array($x)));
         case 'card':
             $its = function_exists('sb_social_items') ? array_values(array_filter(sb_social_items(), function ($x) { return !empty($x['on']); })) : array();
             $sel = (array) ($s['d']['soc'] ?? array());
@@ -799,7 +801,17 @@ function sb_desk_step($m, $in) {
                 $d['aids'][] = (int) $in['img'];
             }
             if (!empty($in['file'])) {
-                $d['pdf_aid'] = (int) $in['file'];
+                $fp = (string) get_attached_file((int) $in['file']);
+                if ('docx' === strtolower(pathinfo($fp, PATHINFO_EXTENSION)) && function_exists('csa_sn_file_text')) {   // a Word file: its words become the notice text
+                    $wt = csa_sn_file_text((int) $in['file']);
+                    if (is_wp_error($wt)) {
+                        sb_desk_say($m, '⚠️ ' . esc_html($wt->get_error_message()));
+                    } else {
+                        $d['text'] = trim(($d['text'] ?? '') . "\n" . $wt);
+                    }
+                } else {
+                    $d['pdf_aid'] = (int) $in['file'];
+                }
             }
             if ('' !== $t && '' === $cb) {
                 $d['text'] = trim(($d['text'] ?? '') . "\n" . $t);
@@ -825,6 +837,13 @@ function sb_desk_step($m, $in) {
             if (!$d['aids'] && empty($d['pdf_aid']) && '' === trim((string) ($d['text'] ?? ''))) {
                 $stay = true;
                 sb_desk_say($m, 'You sent nothing — send the filled list, or a picture/PDF.');
+            }
+            break;
+        case 'pdftext':
+            if ('pt:1' === $cb) {
+                $d['pdftext'] = 1;
+            } elseif ('skip' !== $cb) {
+                $stay = true;
             }
             break;
         case 'card':
@@ -2163,6 +2182,14 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
     }
     if ($gform) {
         $blocks[] = array('t' => 'gform', 'h' => 'অনলাইনে আবেদন করুন', 'url' => $gform, 'height' => 900);
+    }
+    foreach (array(!empty($o['pdftext']) ? (int) ($o['pdf_aid'] ?? 0) : 0) as $faid) {   // the file's own words on the page
+        if ($faid && function_exists('csa_sn_file_text')) {
+            $raw = csa_sn_file_text($faid);
+            if (!is_wp_error($raw)) {
+                $blocks = array_merge($blocks, csa_sn_text_blocks($raw));
+            }
+        }
     }
     if (!empty($o['soc'])) {
         $blocks[] = array('t' => 'social', 'h' => 'আমাদের সাথে থাকুন', 'ids' => array_values((array) $o['soc']));
