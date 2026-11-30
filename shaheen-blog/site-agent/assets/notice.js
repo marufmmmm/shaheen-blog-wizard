@@ -8,7 +8,7 @@
 	if (Array.isArray(D)) D = {};
 	D.blocks = D.blocks || [];
 	var TYPES = SN.types;
-	var KIND = { cards: 'তথ্য-কার্ড', list: 'তালিকা (শর্ত ইত্যাদি)', text: 'লেখা', note: 'বিশেষ নোট', image: 'ছবি', buttons: 'বোতাম (আবেদন, PDF, ফেসবুক)', phones: 'ফোন নম্বর', video: 'ভিডিও (YouTube/Facebook)', html: 'নিজের কোড', gform: 'অনলাইন আবেদন ফরম (Google Form)', social: 'ফেসবুক/সোশ্যাল কার্ড' };
+	var KIND = { cards: 'তথ্য-কার্ড', list: 'তালিকা (শর্ত ইত্যাদি)', text: 'লেখা', note: 'বিশেষ নোট', image: 'ছবি', buttons: 'বোতাম (আবেদন, PDF, ফেসবুক)', phones: 'ফোন নম্বর', video: 'ভিডিও (YouTube/Facebook)', html: 'নিজের কোড', gform: 'অনলাইন আবেদন ফরম (Google Form)', social: 'ফেসবুক/সোশ্যাল কার্ড', table: 'টেবিল (ফলাফল তালিকা ইত্যাদি)' };
 	var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
 	function save() { inp.value = JSON.stringify(D); }
@@ -27,7 +27,7 @@
 		];
 	}
 	function blank(t) {
-		return { cards: { t: 'cards', rows: [{ l: '', v: '' }] }, list: { t: 'list', h: '', lines: '' }, text: { t: 'text', h: '', body: '' }, note: { t: 'note', body: '' }, image: { t: 'image', ids: [], urls: [], cap: '' }, social: { t: 'social', h: '', ids: [] }, buttons: { t: 'buttons', items: [{ label: '', url: '', kind: 'oth' }] }, phones: { t: 'phones', h: '', nums: '' }, video: { t: 'video', h: '', url: '' }, html: { t: 'html', code: '' }, gform: { t: 'gform', h: 'অনলাইনে আবেদন করুন', url: '', height: 900 } }[t];
+		return { cards: { t: 'cards', rows: [{ l: '', v: '' }] }, list: { t: 'list', h: '', lines: '' }, text: { t: 'text', h: '', body: '' }, note: { t: 'note', body: '' }, image: { t: 'image', ids: [], urls: [], cap: '' }, social: { t: 'social', h: '', ids: [] }, table: { t: 'table', h: '', body: '' }, buttons: { t: 'buttons', items: [{ label: '', url: '', kind: 'oth' }] }, phones: { t: 'phones', h: '', nums: '' }, video: { t: 'video', h: '', url: '' }, html: { t: 'html', code: '' }, gform: { t: 'gform', h: 'অনলাইনে আবেদন করুন', url: '', height: 900 } }[t];
 	}
 	function cardHint(l) {
 		l = l || '';
@@ -56,6 +56,8 @@
 			h += '<textarea data-p="body" rows="2" placeholder="যেমন: প্রশ্ন থাকলে ফেসবুক পোস্টে কমেন্ট করুন">' + esc(b.body) + '</textarea>';
 		} else if (b.t === 'image') {
 			h += '<div class="sn-th">' + (b.urls || []).map(function (u, k) { return '<span><img src="' + esc(u) + '"><button type="button" data-id="' + k + '">✕</button></span>'; }).join('') + '</div><button type="button" class="button" data-pick="1">🖼 ছবি বাছুন / যোগ করুন (একাধিক হতে পারে)</button> <button type="button" class="button" data-aiimg="1">🎨 AI দিয়ে ছবি বানান</button> <span class="description">ছবি যেমনই হোক, পেজে নির্দিষ্ট মাপের ফ্রেমে সুন্দর বসবে।</span> <input data-p="cap" value="' + esc(b.cap) + '" placeholder="ছবির নিচে লেখা (ঐচ্ছিক)">';
+		} else if (b.t === 'table') {
+			h += '<input data-p="h" value="' + esc(b.h || '') + '" placeholder="শিরোনাম (ঐচ্ছিক, যেমন: বৃত্তি প্রাপ্তদের তালিকা)"><textarea data-p="body" rows="8" placeholder="প্রথম লাইনে কলামের নাম, তারপর প্রতি লাইনে একটা সারি। ঘর আলাদা করতে  |  চিহ্ন দিন। যেমন:&#10;ক্রম | নাম | রোল&#10;১ | রহিম | ১০১২">' + esc(b.body || '') + '</textarea>';
 		} else if (b.t === 'social') {
 			h += '<input data-p="h" value="' + esc(b.h || '') + '" placeholder="শিরোনাম (ঐচ্ছিক, যেমন: আমাদের ফেসবুক পেজ)"><p class="description">কোনটা দেখাবেন? কিছু না বাছলে সবগুলো চালু কার্ড দেখাবে।</p>' + ((SN.social || []).map(function (x) { return '<label style="display:block;margin:2px 0"><input type="checkbox" data-sc="' + esc(x.id) + '"' + ((b.ids || []).indexOf(x.id) > -1 ? ' checked' : '') + '> ' + esc(x.name || x.id) + '</label>'; }).join('') || '<p>আগে Social কার্ড সেটিংসে কার্ড যোগ করুন।</p>');
 		} else if (b.t === 'buttons') {
@@ -68,6 +70,10 @@
 			h += '<input data-p="h" value="' + esc(b.h) + '" placeholder="শিরোনাম (যেমন: অনলাইনে আবেদন করুন)"><input data-p="url" value="' + esc(b.url) + '" placeholder="Google Form-এর লিংক (Send বাটন থেকে কপি করা)"><input data-p="height" type="number" min="400" max="3000" value="' + esc(b.height || 900) + '" placeholder="ফরমের উচ্চতা (px)"><div class="sn-hint">💡 Google Form → Send → লিংক কপি করে এখানে বসান। পেজের ভেতরেই ফরম খুলবে; নিচে "নতুন ট্যাবে খুলুন" বোতামও থাকবে। ফরমে ফাইল আপলোড থাকলে বা সাইন-ইন দরকার হলে ভেতরে নাও চলতে পারে, তখন ওই বোতাম ব্যবহার করুন।</div>';
 		} else if (b.t === 'html') {
 			h += '<textarea data-p="code" rows="5" placeholder="এমবেড বা HTML কোড">' + esc(b.code) + '</textarea>';
+		}
+		if (['cards', 'list', 'text', 'note', 'table', 'phones'].indexOf(b.t) > -1) {
+			h += '</div><div class="sn-bai" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="text" data-bi="1" placeholder="AI-কে বলুন (ঐচ্ছিক) — যেমন: বানান ঠিক করো, সুন্দর করে সাজাও" style="flex:1;min-width:200px"><button type="button" class="button" data-bfix="1">✨ AI ঠিক করুন</button> <span class="description" data-bm="1"></span></div></div>';
+			return h;
 		}
 		return h + '</div></div>';
 	}
@@ -179,6 +185,15 @@
 			$$('[data-rd]', el).forEach(function (n) { n.onclick = function () { var pp = n.dataset.rd.split('.'); b[pp[0]].splice(+pp[1], 1); draw(); }; });
 			$$('[data-id]', el).forEach(function (n) { n.onclick = function () { var k = +n.dataset.id; b.ids.splice(k, 1); b.urls.splice(k, 1); draw(); }; });
 			$$('[data-sc]', el).forEach(function (n) { n.onchange = function () { var a = b.ids || (b.ids = []), k = a.indexOf(n.dataset.sc); if (n.checked && k < 0) a.push(n.dataset.sc); if (!n.checked && k > -1) a.splice(k, 1); save(); }; });
+			$$('[data-bfix]', el).forEach(function (n) { n.onclick = async function () {
+				var ins = (el.querySelector('[data-bi]') || {}).value || '', ms = el.querySelector('[data-bm]');
+				n.disabled = true; ms.textContent = '⏳ AI ঠিক করছে…';
+				try {
+					var r = await fetch(SN.ajax, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'csa_sn_fixblock', nonce: SN.nonce, block: JSON.stringify(b), instr: ins }) }), j = await r.json();
+					if (!j.success) { ms.textContent = '⚠ ' + j.data; n.disabled = false; return; }
+					D.blocks[i] = j.data; draw(); save();
+				} catch (e) { ms.textContent = '⚠ ' + e.message; n.disabled = false; }
+			}; });
 			$$('[data-f2u]', el).forEach(function (n) { n.onclick = function () { f2t({ url: b.items[+n.dataset.f2u].url }); }; });
 			$$('[data-aiimg]', el).forEach(function (n) { n.onclick = async function () {
 				var topic = [D.title, D.topic, D.year].filter(Boolean).join(' '), extra = prompt('ছবিতে কী থাকবে? (ঐচ্ছিক, খালি রাখলে বিষয় থেকে AI ঠিক করবে)', '');

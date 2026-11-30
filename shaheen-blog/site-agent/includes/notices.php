@@ -264,7 +264,7 @@ function csa_sn_css() {
 		. ".sn-info{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:0 0 12px}.sn-info>div{background:var(--s);border:1px solid #cfe1d2;border-radius:var(--r);padding:12px}.sn-info b{display:block;color:var(--p);font-size:.95em}.sn-info span{display:block;font-weight:700;font-size:1.1em;line-height:1.5}"
 		. ".sn-ck{list-style:none;margin:0;padding:0}.sn-ck li{padding:10px 0 10px 36px;border-bottom:1px dashed #cfd8d1;position:relative}.sn-ck li:last-child{border-bottom:0}.sn-ck li:before{content:'✓';position:absolute;left:0;top:12px;width:25px;height:25px;border-radius:50%;background:var(--p);color:#fff;font-size:15px;display:grid;place-items:center;line-height:1}"
 		. ".sn-note{background:#fff7e0;border-left:4px solid var(--a);padding:10px 14px;border-radius:8px;margin:0 0 12px}.sn-txt p{margin:0 0 .6em}"
-		. ".sn-im{display:grid;gap:10px;margin:0 0 12px}.sn-im a{display:block;aspect-ratio:3/4;max-height:760px;background:#eef2f7;border-radius:var(--r);overflow:hidden}.sn-im img{width:100%;height:100%;object-fit:contain;border-radius:var(--r);display:block}.sn-im.g2{grid-template-columns:1fr 1fr}.sn-cap{text-align:center;font-size:.85em;color:#556;margin:-6px 0 12px}"
+		. ".sn-im{display:grid;gap:10px;margin:0 0 12px}.sn-im a{display:block;border-radius:var(--r);overflow:hidden}.sn-im img{width:100%;height:auto;border-radius:var(--r);display:block}.sn-im.fx a{aspect-ratio:3/2;max-height:440px}.sn-im.fx img{height:100%;object-fit:cover}.sn-tq{width:100%;max-width:360px;margin:0 0 10px;padding:8px 12px;border:1px solid #cfd8dc;border-radius:8px;font:inherit}.sn-tw{overflow-x:auto}.sn-tbl table{width:100%;border-collapse:collapse;min-width:560px}.sn-tbl th{background:var(--k,#0b6b3a);color:#fff;text-align:left;padding:9px 10px;position:sticky;top:0}.sn-tbl td{padding:8px 10px;border-bottom:1px solid #e3e8ee}.sn-tbl tbody tr:nth-child(even){background:#f4f8f5}.sn-im.g2{grid-template-columns:1fr 1fr}.sn-cap{text-align:center;font-size:.85em;color:#556;margin:-6px 0 12px}"
 		. ".sn-pdfm{display:none;margin:0 0 14px}.sn-pdfm a{display:block;border:1px solid #d9e3dc;border-radius:14px;overflow:hidden;background:#f6f8f6;text-decoration:none!important;text-align:center}.sn-pdfm a>img{display:block;width:100%;height:auto;min-height:220px;background:#eef2ee}.sn-pdfm b img{display:inline!important;width:1.1em!important;height:1.1em!important;min-height:0!important;vertical-align:-.15em}.sn-pdfm .ic{display:block;font-size:48px;padding:26px 0 6px}.sn-pdfm b{display:block;background:var(--a);color:#fff;padding:13px;font-size:1.05em}@media(max-width:859px){.sn-pdfv{display:none}.sn-pdfm{display:block}}.sn-chips{position:relative;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-top:6px}.sn-chips .sn-sub{font-size:clamp(17px,4.4vw,26px);padding:3px 16px}.sn-chips .sn-yr{margin-left:0;font-size:clamp(15px,3.8vw,22px);padding:3px 12px}.sn-txt p{font-size:16px!important;line-height:1.8!important;margin:0 0 .6em!important}.sn-txt p:last-child{margin-bottom:0!important}.sn-chips .sn-st{margin-top:0}.sn-brc{display:inline-block;background:rgba(255,255,255,.22);border-radius:999px;padding:3px 14px;font-weight:700;font-size:clamp(14px,3.4vw,18px)}.sn-bt.sn-bt2{font-size:clamp(23px,5.6vw,40px)}.sn-bn{text-align:center!important}.sn-bn .sn-brand,.sn-bn .sn-bt,.sn-bn .sn-pub{text-align:center!important}.sn-adr{margin:0 0 8px;color:#445;font-size:.95em}.sn-call{display:none}@media(max-width:859px){.sn-call{display:flex;position:fixed;left:12px;bottom:14px;z-index:99;align-items:center;gap:6px;background:var(--p);color:#fff!important;text-decoration:none!important;font-weight:700;border-radius:999px;padding:12px 18px;box-shadow:0 4px 14px rgba(0,0,0,.3)}.sn{padding-bottom:64px}}"
 		. ".sn-pdfv{margin:0 0 14px;border:1px solid #d9e3dc;border-radius:14px;overflow:hidden;background:#f6f8f6}.sn-pdfv iframe{display:block;width:100%;height:min(82vh,860px);min-height:480px;border:0}"
 		. ".sn-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 12px}.sn-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:14px 18px;border-radius:12px;font-weight:700;text-decoration:none!important;color:#fff!important;background:var(--p);text-align:center}.sn-btn.pdf{background:var(--a)}.sn-btn.fb{background:#1877f2}.sn-btn.oth{background:var(--k)}"
@@ -505,7 +505,36 @@ function csa_sn_block( $b ) {
 			if ( ! $o ) {
 				return '';
 			}
-			return '<div class="sn-im' . ( count( (array) $b['ids'] ) > 1 ? ' g2' : '' ) . '">' . $o . '</div>' . ( ! empty( $b['cap'] ) ? '<p class="sn-cap">' . esc_html( $b['cap'] ) . '</p>' : '' );
+			$fx = true;
+			foreach ( (array) $b['ids'] as $i ) {
+				if ( ! get_post_meta( (int) $i, '_sb_ai_image', true ) ) {
+					$fx = false;   // a poster must stay whole and readable
+				}
+			}
+			return '<div class="sn-im' . ( $fx ? ' fx' : '' ) . ( count( (array) $b['ids'] ) > 1 ? ' g2' : '' ) . '">' . $o . '</div>' . ( ! empty( $b['cap'] ) ? '<p class="sn-cap">' . esc_html( $b['cap'] ) . '</p>' : '' );
+		case 'table':
+			$rows = array();
+			foreach ( csa_sn_lines( $b['body'] ?? '' ) as $l ) {
+				$rows[] = array_map( 'trim', explode( ' | ', $l ) );
+			}
+			if ( count( $rows ) < 2 ) {
+				return '';
+			}
+			$nc   = count( $rows[0] );
+			$th   = '';
+			foreach ( $rows[0] as $c ) {
+				$th .= '<th>' . esc_html( $c ) . '</th>';
+			}
+			$tr = '';
+			foreach ( array_slice( $rows, 1 ) as $r ) {
+				$tr .= '<tr>';
+				for ( $k = 0; $k < $nc; $k++ ) {
+					$tr .= '<td data-l="' . esc_attr( $rows[0][ $k ] ) . '">' . esc_html( $r[ $k ] ?? '' ) . '</td>';
+				}
+				$tr .= '</tr>';
+			}
+			$tid = 'snt' . substr( md5( $b['body'] ), 0, 6 );
+			return '<div class="sn-card sn-tbl" id="' . $tid . '">' . $h . '<input type="search" class="sn-tq" placeholder="🔍 নাম বা রোল দিয়ে খুঁজুন" oninput="var q=this.value.toLowerCase();this.parentNode.querySelectorAll(\'tbody tr\').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(q)>-1?\'\':\'none\'})"><div class="sn-tw"><table><thead><tr>' . $th . '</tr></thead><tbody>' . $tr . '</tbody></table></div></div>';
 		case 'social':
 			if ( ! function_exists( 'sb_social_html' ) ) {
 				return '';
@@ -870,6 +899,9 @@ function csa_sn_clean_blocks( $in ) {
 				}
 				$out[] = array( 't' => $t, 'items' => $it );
 				break;
+			case 'table':
+				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'body' => sanitize_textarea_field( $b['body'] ?? '' ) );
+				break;
 			case 'phones':
 				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'nums' => sanitize_textarea_field( $b['nums'] ?? '' ) );
 				break;
@@ -1131,6 +1163,9 @@ function csa_sn_ai_fill( $txt, $aids = array() ) {
 			wp_delete_file( $sv['path'] );
 		}
 		wp_delete_file( $tmp );
+	}
+	if ( function_exists( 'csa_bijoy_looks' ) && csa_bijoy_looks( $txt ) ) {
+		$txt = csa_sn_fix_lines( $txt, true );   // old-font (Bijoy) text pasted: make it real Bangla first
 	}
 	if ( ! $imgs && mb_strlen( $txt ) < 15 ) {
 		return new WP_Error( 'sn_short', 'লেখা পেস্ট করুন অথবা পোস্টারের ছবি বাছুন।' );
@@ -2136,6 +2171,61 @@ add_action( 'wp_ajax_csa_sn_polish', function () {
 
 /* ------------------------------------------------------------ PDF / Word file -> text on the page, AI picture */
 
+/** Each line: old Bijoy-font text becomes real Unicode Bangla. Table cells are split by "\x1f" and joined back as " | ". */
+function csa_sn_fix_lines( $raw, $font_bijoy = false ) {
+	$out = array();
+	foreach ( preg_split( '/\R/u', (string) $raw ) as $ln ) {
+		$cells = explode( "\x1f", $ln );
+		foreach ( $cells as $k => $c ) {
+			$c = trim( $c );
+			if ( '' !== $c && function_exists( 'csa_bijoy_to_unicode' ) && ! preg_match( '/[\x{0980}-\x{09FF}]/u', $c ) && preg_match( '/[A-Za-z\x{2020}\x{2021}\x{00AA}\x{00A8}\x{00AF}\x{00A4}]/u', $c ) && ( $font_bijoy || preg_match( '/[\x{2020}\x{2021}\x{02C6}\x{2030}\x{00AA}\x{00A8}\x{00AF}\x{00A4}\x{00D6}\x{00FF}\x{00B6}\x{00B5}\x{00E6}\x{00F8}]/u', $c ) ) ) {
+				$c = csa_bijoy_to_unicode( $c );
+			}
+			$cells[ $k ] = $c;
+		}
+		$out[] = rtrim( implode( ' | ', $cells ), ' |' ) ;
+	}
+	return trim( implode( "\n", $out ) );
+}
+
+/** Lines with " | " between cells -> table blocks (kept word for word, no AI). Returns array( blocks, remaining_text ). */
+function csa_sn_table_split( $raw ) {
+	$lines  = preg_split( '/\R/u', (string) $raw );
+	$blocks = array();
+	$rest   = array();
+	$i      = 0;
+	$n      = count( $lines );
+	while ( $i < $n ) {
+		if ( substr_count( $lines[ $i ], ' | ' ) >= 1 ) {
+			$j    = $i;
+			$rows = array();
+			while ( $j < $n ) {
+				$l = $lines[ $j ];
+				if ( substr_count( $l, ' | ' ) >= 1 ) {
+					$rows[] = array_map( 'trim', explode( ' | ', $l ) );
+				} elseif ( '' !== trim( $l ) && $rows && count( $rows[ count( $rows ) - 1 ] ) < count( $rows[0] ) && $j + 1 < $n && substr_count( $lines[ $j + 1 ], ' | ' ) >= 1 ) {
+					$rows[ count( $rows ) - 1 ][] = trim( $l );   // a cell that fell onto its own line
+				} else {
+					break;
+				}
+				$j++;
+			}
+			if ( count( $rows ) >= 3 ) {
+				$body = array();
+				foreach ( $rows as $r ) {
+					$body[] = implode( ' | ', $r );
+				}
+				$blocks[] = array( 't' => 'table', 'h' => '', 'body' => implode( "\n", $body ) );
+				$i        = $j;
+				continue;
+			}
+		}
+		$rest[] = $lines[ $i ];
+		$i++;
+	}
+	return array( $blocks, trim( implode( "\n", $rest ) ) );
+}
+
 /** Raw text of a notice file. A Word file (.docx) is opened directly; a PDF is copied word for word by Gemini. $src = attachment id or URL. */
 function csa_sn_file_text( $src ) {
 	require_once ABSPATH . 'wp-admin/includes/file.php';
@@ -2164,14 +2254,16 @@ function csa_sn_file_text( $src ) {
 	if ( 'PK' === substr( $head, 0, 2 ) && class_exists( 'ZipArchive' ) ) {   // .docx
 		$z = new ZipArchive();
 		if ( true === $z->open( $path ) ) {
-			$x = (string) $z->getFromName( 'word/document.xml' );
+			$x   = (string) $z->getFromName( 'word/document.xml' );
+			$stx = (string) $z->getFromName( 'word/styles.xml' );
 			$z->close();
-			$x = str_replace( array( '<w:tab/>', '<w:br/>' ), array( "\t", "\n" ), $x );
-			$x = str_replace( array( '</w:tc>', '</w:p>', '</w:tr>' ), array( "\x01", "\n", "\x02" ), $x );
-			$t = html_entity_decode( wp_strip_all_tags( $x ), ENT_QUOTES | ENT_XML1, 'UTF-8' );
-			$t = str_replace( array( "\n\x01", "\x01" ), ' | ', $t );
-			$t = str_replace( array( " | \x02", "\x02" ), "\n", $t );
-			$out = trim( preg_replace( "/[ \t]+\n/", "\n", preg_replace( "/\n{3,}/", "\n\n", $t ) ) );
+			$bij = (bool) preg_match( '/(Sutonny|Nikosh\s*MJ|[A-Za-z]+MJ)["\']/i', $x . $stx );   // the file uses an old Bijoy font
+			$x   = str_replace( array( '<w:tab/>', '<w:br/>' ), array( "\t", "\n" ), $x );
+			$x   = str_replace( array( '</w:tc>', '</w:p>', '</w:tr>' ), array( "\x01", "\n", "\x02" ), $x );
+			$t   = html_entity_decode( wp_strip_all_tags( $x ), ENT_QUOTES | ENT_XML1, 'UTF-8' );
+			$t   = str_replace( array( "\n\x01", "\x01" ), "\x1f", $t );
+			$t   = str_replace( array( "\x1f\x02", "\x02" ), "\n", $t );
+			$out = csa_sn_fix_lines( trim( preg_replace( "/[ \t]+\n/", "\n", preg_replace( "/\n{3,}/", "\n\n", $t ) ) ), $bij );
 		}
 	} elseif ( '%PDF' === $head ) {
 		$c = function_exists( 'sb_share_cfg' ) ? sb_share_cfg() : array();
@@ -2197,6 +2289,17 @@ function csa_sn_file_text( $src ) {
 /** Raw text -> page blocks. The AI only arranges it; if any number is lost the plain text is used instead (nothing is ever dropped). */
 function csa_sn_text_blocks( $raw ) {
 	$raw = trim( (string) $raw );
+	if ( function_exists( 'csa_bijoy_looks' ) && csa_bijoy_looks( $raw ) ) {
+		$raw = csa_sn_fix_lines( $raw, true );
+	}
+	list( $tb, $raw ) = csa_sn_table_split( $raw );
+	if ( '' === trim( $raw ) ) {
+		return csa_sn_clean_blocks( $tb );
+	}
+	return array_merge( csa_sn_clean_blocks( $tb ), csa_sn_text_blocks_ai( $raw ) );
+}
+
+function csa_sn_text_blocks_ai( $raw ) {
 	$raw = mb_substr( $raw, 0, 14000 );
 	$sys = 'You arrange the text of a school notice (Bangla/English) into page blocks WITHOUT changing the words. Return ONLY JSON {"blocks":[...]}. Block kinds: {"t":"text","h":"heading or empty","body":"paragraphs, one per line"}, {"t":"list","h":"heading","lines":"one item per line"} for conditions/steps/documents, {"t":"cards","rows":[{"l":"label","v":"value"}]} for date/venue/fee/seat style facts, {"t":"note","body":"..."} for one important warning. STRICT RULES: copy every sentence, number, date, name, phone number and amount EXACTLY as in the source; leave nothing out and add nothing; do not summarize, translate or correct; if something is not in the source, do not mention it at all (never write that it is "not mentioned"); use each fact once only. Keep the source order.';
 	$r   = csa_jobs_ai_json( $sys, $raw, 'Notice: file text', 4000, array( 'model_key' => csa_sn_pick_model() ) );
@@ -2247,7 +2350,7 @@ function csa_sn_ai_picture( $topic, $extra = '' ) {
 	if ( mb_strlen( $topic ) < 6 ) {
 		return new WP_Error( 'sn_i', 'আগে বিষয় বা শিরোনাম লিখুন।' );
 	}
-	$sys = 'You write one image-generation prompt for a school notice picture of Shaheen Education Family (Bangladesh). Return ONLY JSON {"prompt":"...","alt":"Bangla one sentence"}. prompt: English, 70-120 words, a warm realistic scene that fits the notice topic; Bangladeshi students or teachers in a school/campus setting (natural South Asian features and skin tones); portrait composition with calm empty space; NO text, letters, numbers, logos or watermarks anywhere in the picture.';
+	$sys = 'You write one image-generation prompt for a school notice picture of Shaheen Education Family (Bangladesh). Return ONLY JSON {"prompt":"...","alt":"Bangla one sentence"}. prompt: English, 70-120 words, a warm realistic scene that fits the notice topic; Bangladeshi students or teachers in a school/campus setting (natural South Asian features and skin tones); landscape composition (3:2); NO text, letters, numbers, logos or watermarks anywhere in the picture.';
 	$r   = csa_jobs_ai_json( $sys, $topic, 'Notice: picture prompt', 500, array( 'model_key' => csa_sn_pick_model() ) );
 	if ( is_wp_error( $r ) || empty( $r['prompt'] ) ) {
 		return new WP_Error( 'sn_i', 'ছবির বর্ণনা তৈরি হয়নি, আবার চেষ্টা করুন।' );
@@ -2261,7 +2364,7 @@ function csa_sn_ai_picture( $topic, $extra = '' ) {
 		}
 	}
 	$model = $refs ? 'gpt-image-2.5-sunburst' : 'gpt-image-2.5-flare';
-	$res   = sb_img_call( $model, $prompt, '1024x1536', 'medium', $refs );
+	$res   = sb_img_call( $model, $prompt, '1536x1024', 'medium', $refs );
 	if ( function_exists( 'sb_meter_take' ) ) {
 		sb_meter_take();
 	}
@@ -2285,5 +2388,67 @@ function csa_sn_ai_picture( $topic, $extra = '' ) {
 add_action( 'wp_ajax_csa_sn_aiimg', function () {
 	csa_guard( 'chat' );
 	$r = csa_sn_ai_picture( sanitize_textarea_field( wp_unslash( $_POST['topic'] ?? '' ) ), sanitize_textarea_field( wp_unslash( $_POST['extra'] ?? '' ) ) );
+	is_wp_error( $r ) ? wp_send_json_error( $r->get_error_message() ) : wp_send_json_success( $r );
+} );
+
+
+/** One block: AI fixes spelling, old-font (Bijoy) text and layout. Instruction is optional. Returns the new block or WP_Error. */
+function csa_sn_fix_block( $b, $instr = '' ) {
+	$t = $b['t'] ?? '';
+	if ( ! in_array( $t, array( 'cards', 'list', 'text', 'note', 'table', 'phones' ), true ) ) {
+		return new WP_Error( 'sn_b', 'এই অংশে AI ঠিক করা লাগে না।' );
+	}
+	$json = wp_json_encode( $b, CSA_JSON );
+	if ( function_exists( 'csa_bijoy_looks' ) && csa_bijoy_looks( $json ) ) {   // old font: make Unicode first, value by value
+		$b    = csa_sn_bijoy_deep( $b );
+		$json = wp_json_encode( $b, CSA_JSON );
+	}
+	$shape = array(
+		'cards' => '{"t":"cards","rows":[{"l":"label","v":"value"}]}',
+		'list'  => '{"t":"list","h":"heading","lines":"one item per line"}',
+		'text'  => '{"t":"text","h":"heading or empty","body":"one paragraph per line"}',
+		'note'  => '{"t":"note","body":"..."}',
+		'table' => '{"t":"table","h":"heading or empty","body":"first line = column names; every line a row; cells separated by \" | \""}',
+		'phones' => '{"t":"phones","h":"heading","nums":"one number or email per line"}',
+	);
+	$sys = 'You fix ONE block of a Bangladeshi school notice page (Bangla/English). Return ONLY the JSON of the same block in exactly this shape: ' . $shape[ $t ] . '. Do: correct spelling and punctuation, fix broken line breaks, write clean readable Bangla, keep one fact per row/line, write dates and numbers consistently. NEVER change a name, number, date, amount, phone number or place; never add facts that are not there; never drop a fact; do not write that something is "not mentioned". If the user gives an instruction, follow it for this block only.';
+	$r   = csa_jobs_ai_json( $sys, 'Block: ' . $json . ( '' !== trim( $instr ) ? "\nInstruction: " . mb_substr( $instr, 0, 600 ) : '' ), 'Notice: fix block', 4000, array( 'model_key' => csa_sn_pick_model() ) );
+	if ( is_wp_error( $r ) || ! is_array( $r ) || empty( $r['t'] ) ) {
+		return new WP_Error( 'sn_b', 'AI ঠিক করতে পারেনি, আবার চেষ্টা করুন।' );
+	}
+	$r['t'] = $t;
+	$c      = csa_sn_clean_blocks( array( $r ) );
+	if ( ! $c ) {
+		return new WP_Error( 'sn_b', 'AI-র উত্তর ব্যবহার করা গেল না।' );
+	}
+	// safety: every number of the old block must still be there
+	$map = array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' );
+	preg_match_all( '/\d{2,}/', strtr( wp_json_encode( $b, CSA_JSON ), $map ), $nm );
+	$new = strtr( wp_json_encode( $c[0], CSA_JSON ), $map );
+	foreach ( array_unique( $nm[0] ) as $n ) {
+		if ( false === strpos( $new, $n ) && '' === trim( $instr ) ) {
+			return new WP_Error( 'sn_b', 'AI একটা সংখ্যা বদলে ফেলছিল, তাই বদলাইনি। নির্দেশ লিখে আবার চেষ্টা করুন।' );
+		}
+	}
+	return $c[0];
+}
+
+function csa_sn_bijoy_deep( $v ) {
+	if ( is_array( $v ) ) {
+		foreach ( $v as $k => $x ) {
+			$v[ $k ] = 't' === $k ? $x : csa_sn_bijoy_deep( $x );
+		}
+		return $v;
+	}
+	return is_string( $v ) ? csa_sn_fix_lines( $v, true ) : $v;
+}
+
+add_action( 'wp_ajax_csa_sn_fixblock', function () {
+	csa_guard( 'chat' );
+	$b = json_decode( wp_unslash( $_POST['block'] ?? '' ), true );
+	if ( ! is_array( $b ) ) {
+		wp_send_json_error( 'অংশটা পড়া গেল না।' );
+	}
+	$r = csa_sn_fix_block( $b, sanitize_textarea_field( wp_unslash( $_POST['instr'] ?? '' ) ) );
 	is_wp_error( $r ) ? wp_send_json_error( $r->get_error_message() ) : wp_send_json_success( $r );
 } );
