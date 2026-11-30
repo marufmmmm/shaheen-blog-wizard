@@ -2415,7 +2415,9 @@ function csa_sn_ai_picture( $topic, $extra = '' ) {
 	if ( is_wp_error( $id ) ) {
 		return $id;
 	}
+	$GLOBALS['sb_img_mult'] = 1.5;   // notice picture is billed at real cost x 1.5, the same as in Telegram
 	sb_img_charge( get_current_user_id(), 0, $real );
+	unset( $GLOBALS['sb_img_mult'] );
 	$u = wp_get_attachment_image_src( $id, 'medium' );
 	return array( 'id' => $id, 'url' => $u ? $u[0] : wp_get_attachment_url( $id ) );
 }
