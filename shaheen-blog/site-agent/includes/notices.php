@@ -1275,7 +1275,7 @@ add_action( 'wp_ajax_csa_sn_ai', function () {
 
 /** Numbers or categories in AI text that the facts never mention (guards against invented counts). Returns the offending items. */
 function csa_sn_unsupported( $r, $facts ) {
-	$norm = function ( $t ) { return strtr( (string) $t, '০১২৩৪৫৬৭৮৯', '0123456789' ); };
+	$norm = function ( $t ) { return strtr( (string) $t, array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) ); };
 	$f    = $norm( $facts );
 	$have = array();
 	preg_match_all( '/\d+/', $f, $mm );
@@ -1347,7 +1347,7 @@ function csa_sn_sum_run( $d ) {
 	if ( is_wp_error( $r ) ) {
 		return $r;
 	}
-	return array( 'title' => sanitize_text_field( $r['title'] ?? '' ), 'slug' => sanitize_title( $r['slug'] ?? '' ), 'summary' => strtr( sanitize_textarea_field( $r['summary'] ?? '' ), '0123456789', '০১২৩৪৫৬৭৮৯' ), 'intro' => strtr( sanitize_textarea_field( $r['intro'] ?? '' ), '0123456789', '০১২৩৪৫৬৭৮৯' ), 'seo_t' => sanitize_text_field( $r['seo_t'] ?? '' ), 'seo_d' => sanitize_textarea_field( $r['seo_d'] ?? '' ), 'seo_k' => sanitize_text_field( $r['seo_k'] ?? '' ), 'warn' => implode( ', ', (array) ( $r['warn'] ?? array() ) ) );
+	return array( 'title' => sanitize_text_field( $r['title'] ?? '' ), 'slug' => sanitize_title( $r['slug'] ?? '' ), 'summary' => strtr( sanitize_textarea_field( $r['summary'] ?? '' ), array( '0' => '০', '1' => '১', '2' => '২', '3' => '৩', '4' => '৪', '5' => '৫', '6' => '৬', '7' => '৭', '8' => '৮', '9' => '৯' ) ), 'intro' => strtr( sanitize_textarea_field( $r['intro'] ?? '' ), array( '0' => '০', '1' => '১', '2' => '২', '3' => '৩', '4' => '৪', '5' => '৫', '6' => '৬', '7' => '৭', '8' => '৮', '9' => '৯' ) ), 'seo_t' => sanitize_text_field( $r['seo_t'] ?? '' ), 'seo_d' => sanitize_textarea_field( $r['seo_d'] ?? '' ), 'seo_k' => sanitize_text_field( $r['seo_k'] ?? '' ), 'warn' => implode( ', ', (array) ( $r['warn'] ?? array() ) ) );
 }
 
 
