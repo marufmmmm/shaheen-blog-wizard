@@ -137,7 +137,7 @@
 			(isRes() ? '' : field('আবেদনের শেষ তারিখ (মেয়াদ শেষ ব্যাজের জন্য)', '<input type="date" id="sn-exp" value="' + esc(D.expiry || '') + '">')) +
 			'</div>' +
 			'<h3>পেজের অংশ (ওপর থেকে নিচে এই ক্রমে দেখাবে)</h3><div id="sn-bl">' + D.blocks.map(blockHTML).join('') + '</div>' +
-			'<p class="sn-add">যোগ করুন: <select id="sn-addk">' + Object.keys(KIND).map(function (k) { return '<option value="' + k + '">' + KIND[k] + '</option>'; }).join('') + '</select> <button type="button" class="button" id="sn-addb">+ অংশ যোগ</button></p>' +
+			'<p class="sn-add">যোগ করুন: <select id="sn-addk">' + Object.keys(KIND).filter(function (k) { return !(isRes() && k === 'buttons'); }).map(function (k) { return '<option value="' + k + '">' + KIND[k] + '</option>'; }).join('') + '</select> <button type="button" class="button" id="sn-addb">+ অংশ যোগ</button></p>' +
 			(isRes() ? aiBox : '') +
 			'<div class="sn-seo"><h3>✨ শিরোনাম, লিংক ও Google (SEO) — AI দিয়ে লিখুন</h3><p class="description">সব ঘরের পাশে আলাদা ✨AI বাটন আছে, চাইলে একটা একটা করে লেখান, বা নিচের বড় বাটনে সব একসাথে। প্রতিবার চাপলে নতুন করে লেখে। সব ঘর নিজে বদলানোও যায়। খালি রাখলে সেভের সময় নিজে পূরণ হবে।</p>' +
 			'<p><button type="button" class="button button-primary button-large" data-aif="all">✨ সব ঘর AI দিয়ে লিখুন</button> <span id="sn-summsg"></span></p>' +
@@ -311,7 +311,7 @@
 			if (d.conditions && d.conditions.length) { var l = blk('list'); l.h = l.h || 'শর্তসমূহ'; l.lines = d.conditions.join('\n'); }
 			if (d.note) blk('note').body = d.note;
 			if (d.phones && d.phones.length) { var p = blk('phones'); p.h = p.h || 'বিস্তারিত যোগাযোগ করুন:'; p.nums = d.phones.join('\n'); }
-			if (d.links && d.links.length) {
+			if (d.links && d.links.length && !isRes()) {
 				var bt = blk('buttons');
 				d.links.forEach(function (x) {
 					if (!x.url) return;
