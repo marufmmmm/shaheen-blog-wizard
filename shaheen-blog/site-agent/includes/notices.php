@@ -515,7 +515,13 @@ function csa_sn_classes_html( $b ) {
 	$tabs = '';
 	$pan  = '';
 	foreach ( $items as $k => $it ) {
-		$n    = max( 0, count( csa_sn_lines( $it['body'] ?? '' ) ) - 1 );
+		$bl   = csa_sn_lines( $it['body'] ?? '' );
+		if ( $bl ) {
+			$h0 = $bl[0];
+			$bl = array_values( array_filter( $bl, function ( $l, $i ) use ( $h0 ) { return 0 === $i || $l !== $h0; }, ARRAY_FILTER_USE_BOTH ) );
+		}
+		$it['body'] = implode( "\n", $bl );
+		$n    = max( 0, count( $bl ) - 1 );
 		$tabs .= '<button type="button" class="sn-ct' . ( 0 === $k ? ' on' : '' ) . '" data-k="' . (int) $k . '" onclick="var w=document.getElementById(\'' . $id . '\');w.querySelectorAll(\'.sn-ct\').forEach(function(x){x.classList.toggle(\'on\',x===this)},this);w.querySelectorAll(\'.sn-cp\').forEach(function(x){x.hidden=x.dataset.k!==this.dataset.k},this)">' . esc_html( $it['label'] ) . ( $n ? ' <small>(' . esc_html( csa_sn_bn( $n ) ) . ')</small>' : '' ) . '</button>';
 		$ph   = '<h2>' . esc_html( $it['label'] ) . ( $n ? ' <small>— বৃত্তিপ্রাপ্ত ' . esc_html( csa_sn_bn( $n ) ) . ' জন</small>' : '' ) . '</h2>';
 		$tb   = csa_sn_table_html( (string) ( $it['body'] ?? '' ), $ph );
@@ -2650,6 +2656,11 @@ add_action( 'wp_ajax_csa_sn_f2c', function () {
 			$best = $k;
 		}
 	}
+	$bl = csa_sn_lines( $tables[ $best ]['body'] );
+	$hd = $bl ? $bl[0] : '';
+	$bl = array_values( array_filter( $bl, function ( $l, $i ) use ( $hd ) { return 0 === $i || trim( $l ) !== trim( $hd ); }, ARRAY_FILTER_USE_BOTH ) );   // page headers repeated on each PDF page
+	$tables[ $best ]['body'] = implode( "\n", $bl );
+	$cnt = count( $bl );
 	$note = count( $tables ) > 1 ? count( $tables ) . 'টি টেবিল পেয়েছি, সবচেয়ে বড়টা নিলাম' : '';
 	wp_send_json_success( array( 'body' => $tables[ $best ]['body'], 'rows' => max( 0, $cnt - 1 ), 'note' => $note ) );
 } );
