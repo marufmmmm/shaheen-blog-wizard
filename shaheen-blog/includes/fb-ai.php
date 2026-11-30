@@ -47,17 +47,14 @@ function sb_fbai_refs_for($q, $n = 3) {
     $when_re = '/কবে|কখন|\\b(kobe|kbe|kokhon|kokhono|when)\\b/iu';
     $when    = (bool) preg_match($when_re, (string) $q);
     foreach ((array) get_option('sb_fbai_refs', array()) as $r) {
-        if ($when && preg_match($when_re, (string) ($r['q'] ?? '')) && false === mb_strpos((string) ($r['a'] ?? ''), 'এই পেজের মাধ্যমে')) {
-            continue;   // an older answer to the same kind of question, written before the owner fixed the wording
-        }
         $rt = sb_fbai_tokens($r['q'] ?? '');
         if (!$rt) {
             continue;
         }
         $inter = count(array_intersect($qt, $rt));
         $sim = $inter / max(1, count(array_unique(array_merge($qt, $rt))));
-        if ($when && preg_match($when_re, (string) ($r['q'] ?? '')) && false !== mb_strpos((string) ($r['a'] ?? ''), 'এই পেজের মাধ্যমে')) {
-            $sim = max($sim, 0.3);   // same kind of question: always show the owner's wording
+        if ($when && preg_match($when_re, (string) ($r['q'] ?? '')) && 'bad' !== ($r['s'] ?? '')) {
+            $sim = max($sim, 0.3) + min(0.09, ((int) ($r['t'] ?? 0)) / 4.0e10);   // same kind of question: the owner's own wording, newest first
         }
         if ($sim < 0.2) {
             continue;
@@ -265,6 +262,13 @@ function sb_fbai_see($c, $tok, $vid, $img_url, $video) {
 
 /** 7 of 10 replies on Terra, 3 on Kimi, in a shuffled bag (unpredictable order, exact ratio). */
 function sb_fbai_pick_model() {
+    $fixed = (string) get_option('sb_fbai_model', 'gpt-terra');
+    if (!in_array($fixed, array('gpt-terra', 'sonnet55', 'opus', 'gpt-astra'), true)) {
+        $fixed = 'gpt-terra';
+    }
+    if (function_exists('csa_model') && csa_model($fixed)) {
+        return $fixed;
+    }
     $bag = get_option('sb_fbai_bag', array());
     if (!is_array($bag) || !$bag) {
         $bag = array_merge(array_fill(0, 7, 'gpt-terra'), array_fill(0, 3, 'kimi-k31'));
@@ -333,7 +337,7 @@ function sb_fbai_style() {
         . "২০. ভর্তি/বেতন/ভর্তি ফি-এর প্রশ্ন: কোনো ফি/বেতনের অঙ্ক বলবে না। শুরুতে \"সম্মানিত অভিভাবক\" বা সাবলীল সম্বোধন; \"শাহীন শিক্ষা পরিবার দেশজুড়ে ক্যাম্পাসে শিক্ষা কার্যক্রম পরিচালনা করছে। আপনি কোন শাখার তথ্য জানতে চাচ্ছেন?\" ধরনের প্রশ্ন; ভর্তি/বেতন/ভর্তি ফি-সংক্রান্ত তথ্যের জন্য \"আপনার নিকটবর্তী শাখায় যোগাযোগ করুন\" ও \"আমাদের সকল শাখার ঠিকানা ও তথ্য জানতে ভিজিট করুন: https://shaheen.edu.bd/branch/\"। নির্দিষ্ট শাখার নাম বললে ওয়েবসাইটের মিলে-যাওয়া শাখার ঠিকানা ও মোবাইল নম্বর দাও; ওয়েবসাইটে সেই নামে শাখা না থাকলে আশেপাশে কোথায় কোথায় শাখা আছে সেগুলোর তথ্য দাও। সব শাখার খুঁটিনাটি বুদ্ধিমত্তার সাথে সামলাও।\n"
         . "২১. অফলাইন ক্যাডেট কোচিং কোন শাখায় হয় তা বলবে না (তোমার জানা নেই)। এমন প্রশ্নে প্রযুক্তিগতভাবে জিজ্ঞেস করো \"কোন শাখা আপনার নিকটবর্তী?\", তারপর \"নিকটবর্তী শাহীন স্কুল ও ক্যাডেট কোচিংয়ের শাখায় যোগাযোগ করুন\"; নির্দিষ্ট শাখা বললে ক্যাডেট কোচিং/ভর্তি বিষয়ক তথ্য জানতে সেই শাখার ঠিকানা ও মোবাইল নম্বরে যোগাযোগ করতে বলো। শেষে \"ধন্যবাদ।\"।\n"
         . "২২. \"ফ্রি ক্যাডেট কোচিং\": ফ্রি কোচিং নেই, তবে আমাদের লেখাপড়ার ধরন, শিক্ষকের মান, অনলাইন কোচিংয়ের ধরন ইত্যাদি জানতে ঠিকানা ও ফোন নম্বর দিয়ে বলো; ৩-৫ দিনের ফ্রি ট্রায়াল ক্লাসে অংশগ্রহণের জন্য স্বাগত জানানো যেতে পারে।\n"
-        . "২৩. বৃত্তি পরীক্ষার ফল (মালিকের নির্দেশ, ৩০ নভেম্বর): কোনো শাখার ফল প্রকাশিত হয়ে থাকলে ওয়েবসাইটের লিংক দাও। প্রকাশিত না হয়ে থাকলে (কমেন্টকারী কবে/কখন দেবেন জিজ্ঞেস করলে) উত্তর হবে পেশাদার ও সংক্ষিপ্ত, হুবহু এই ধাঁচে: \"{জায়গার নাম}-এর শাখার ফলাফল এই পেজের মাধ্যমে শীঘ্রই প্রকাশিত হবে। এই পেজে চোখ রাখুন।\" (যেমন: \"শেরপুর-এর শাখার ফলাফল এই পেজের মাধ্যমে শীঘ্রই প্রকাশিত হবে। এই পেজে চোখ রাখুন।\") জায়গার নাম কমেন্ট থেকে নাও; না থাকলে \"আপনার শাখার\"। এর বাইরে কিছু যোগাবে না: \"বুঝতে পারছি\", \"ধৈর্য ধরুন\", \"শুভকামনা\", \"ইনশাআল্লাহ\", \"প্রদান করা হবে\", \"ফেসবুক পেজে নজর রাখুন\", \"নির্ধারিত হয়নি/জানানো হয়নি\", বা আবেগের কথা নয়। ক্লাস ১ বৃত্তির সাজেশন চাইলে নিকটবর্তী শাখায় যোগাযোগ করতে বলো এবং শাখার লিংক দাও।\n"
+        . "২৩. বৃত্তি পরীক্ষার ফল: কোনো শাখার ফল প্রকাশিত হয়ে থাকলে ওয়েবসাইটের লিংক দাও। প্রকাশিত না হয়ে থাকলে (কবে/কখন দেবেন জিজ্ঞেস করলে) \"মালিকের অনুমোদিত আগের উত্তর\" অংশের সবচেয়ে সাম্প্রতিক উত্তরের ভাষা ও ধাঁচ হুবহু অনুসরণ করো; শুধু জায়গার নাম বদলাও। অনুমোদিত উত্তর না থাকলে এই ধাঁচে: \"{জায়গার নাম}-এর শাখার ফলাফল এই পেজের মাধ্যমে শীঘ্রই প্রকাশিত হবে। এই পেজে চোখ রাখুন।\" নিজের কথা, আবেগ বা বাড়তি বাক্য যোগাবে না। ক্লাস ১ বৃত্তির সাজেশন চাইলে নিকটবর্তী শাখায় যোগাযোগ করতে বলো এবং শাখার লিংক দাও।\n"
         . "৩৯. না জানা বিষয়ে (যেমন কোন ক্লাসের পরীক্ষা হয়েছিল, অথচ পোস্টের ক্যাপশনে নেই): নিজে অনুমান করবে না, শাখার ঠিকানা-ফোনও জুড়ে দেবে না। শুধু বলো পোস্ট/নোটিশে যা আছে সেটুকু, আর বিস্তারিত জানতে পেজে মেসেজ করতে বলো। উত্তর \"তথ্য আমাদের কাছে নেই\" দিয়ে শুরু করবে না।\n"
         . "২৪. মডেল টেস্ট/পুরোনো প্রশ্ন: শাহীন ক্যাডেট কোচিংয়ে যুক্ত হলে ক্লাস টেস্ট ও মডেল টেস্ট দেওয়ার সুযোগ আছে; অনলাইন ক্যাডেট কোচিংয়ের সাথেও যুক্ত হওয়া যায় (https://shaheen.edu.bd/cadet-online/)।\n"
         . "২৫. বই/গাইড/কভার পেজ: মডেল টেস্ট, ক্যাডেট গাইড, জ্যামিতি গাইড কিনতে ভিজিট করুন https://store.shaheen.edu.bd ; বইয়ের ডেমো ওয়েবসাইটে দেওয়া আছে।\n"
@@ -402,6 +406,46 @@ function sb_fbai_shape() {
     return $h[random_int(0, count($h) - 1)];
 }
 
+/** What the website's own notices say (results, circulars): the AI answers from them and gives the link. */
+function sb_fbai_notice_ctx($text) {
+    if (!function_exists('csa_sn_get')) {
+        return '';
+    }
+    $ids = get_posts(array('post_type' => 'post', 'post_status' => 'publish', 'numberposts' => 14, 'fields' => 'ids', 'meta_key' => '_sn_is', 'meta_value' => '1', 'orderby' => 'date', 'order' => 'DESC'));
+    if (!$ids) {
+        return '';
+    }
+    $t   = mb_strtolower((string) $text);
+    $out = array();
+    foreach ($ids as $id) {
+        $d  = csa_sn_get($id);
+        $br = trim(wp_strip_all_tags((string) ($d['branch'] ?? '')));
+        $bk = trim(preg_replace('/\s*শাখা\s*$/u', '', $br));
+        $hit = '' !== $bk && false !== mb_strpos($t, mb_strtolower($bk));
+        $row = '• ' . get_the_title($id) . ' — ' . ($br ?: 'সব শাখা') . ' — ' . get_permalink($id) . "\n";
+        foreach (array('summary', 'intro') as $k) {
+            if (!empty($d[$k])) { $row .= '  ' . mb_substr((string) $d[$k], 0, 320) . "\n"; }
+        }
+        foreach ((array) ($d['blocks'] ?? array()) as $b) {
+            $bt = $b['t'] ?? '';
+            if ('cards' === $bt) {
+                foreach ((array) $b['rows'] as $r) { $row .= '  ' . ($r['l'] ?? '') . ': ' . ($r['v'] ?? '') . "\n"; }
+            } elseif ('classes' === $bt) {
+                foreach ((array) $b['items'] as $it) { $row .= '  ' . ($it['label'] ?? '') . ': ' . max(0, count(csa_sn_lines($it['body'] ?? '')) - 1) . " জন বৃত্তিপ্রাপ্ত\n"; }
+            } elseif ('table' === $bt) {
+                $ln = csa_sn_lines($b['body'] ?? '');
+                $row .= '  তালিকা (' . max(0, count($ln) - 1) . ' জন): ' . ($ln ? $ln[0] : '') . "\n";
+            } elseif ('text' === $bt) {
+                $row .= '  ' . mb_substr(wp_strip_all_tags(($b['h'] ?? '') . ' ' . ($b['body'] ?? '')), 0, 200) . "\n";
+            }
+        }
+        $out[] = array($hit, $row);
+    }
+    usort($out, function ($a, $b) { return (int) $b[0] <=> (int) $a[0]; });
+    $rows = array_map(function ($x) { return $x[1]; }, array_slice($out, 0, 6));
+    return "\n--- ওয়েবসাইটে প্রকাশিত নোটিশ/ফলাফল (এখানে যা আছে তা-ই সত্য; যে শাখার নোটিশ এখানে আছে তার ফল প্রকাশিত, লিংক দাও; যা এখানে নেই তা অনুমান করবে না) ---\n" . implode("\n", $rows);
+}
+
 function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
     if (!function_exists('csa_claude')) {
         return new WP_Error('sb_fbai', 'AI engine (Site Agent) is not loaded.');
@@ -420,6 +464,9 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
     $br  = sb_fbai_branches_for($msg . ' ' . $ctx['caption']);
     list($good, $bad) = sb_fbai_refs_for($msg);
     $recent = array_slice((array) get_option('sb_fbai_recent', array()), 0, 10);
+    if (preg_match('/কবে|কখন|\\b(kobe|kbe|kokhon|kokhono|when)\\b/iu', (string) $msg)) {
+        $recent = array();   // result-date answers have the owner's fixed wording: do not vary them
+    }
 
     $u  = "--- পোস্টের ক্যাপশন ---\n" . ('' !== $ctx['caption'] ? mb_substr($ctx['caption'], 0, 1800) : '(ক্যাপশন নেই)') . "\n";
     $u .= "\n--- পোস্টের " . ('video' === $ctx['kind'] ? 'ভিডিওতে' : ('photo' === $ctx['kind'] ? 'ছবিতে' : 'মিডিয়ায়')) . " যা দেখা/শোনা গেছে ---\n" . ('' !== $ctx['media'] ? $ctx['media'] : '(কিছু জানা নেই)') . "\n";
@@ -436,6 +483,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
         }
         $u .= "\n--- ওয়েবসাইটের সব শাখার তালিকা (নাম | জেলা | ঠিকানা | ফোন) — কমেন্টকারী কোনো জায়গার নাম ইংরেজি/বাংলিশে লিখলে এখান থেকে সঠিক শাখা বুঝে নিয়ে তার ঠিকানা-ফোন দাও ---\n" . mb_substr(implode("\n", $all), 0, 26000) . "\n";
     }
+    $u .= sb_fbai_notice_ctx($msg . ' ' . ($ctx['caption'] ?? ''));
     $u .= "\n--- প্রধান কার্যালয় ---\n" . sb_fbai_hq() . "\n";
     if ($good) {
         $u .= "\n--- মালিকের অনুমোদিত আগের উত্তর (রেফারেন্স) ---\n";
@@ -633,6 +681,7 @@ function sb_page_fbmemory() {
             <label><input type="checkbox" id="fa-m" <?php checked((int) get_option('sb_fbai_auto_m', 0), 1); ?>> মেসেঞ্জার মেসেজের উত্তর নিজে দেবে (২৪ ঘণ্টার মধ্যের মেসেজ)</label></p>
             <p class="description" style="margin:0">প্রতি ৩ ঘণ্টায় একবার নতুন কমেন্ট/মেসেজ দেখে। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
             <?php $lr = (array) get_option('sb_fbai_auto_last', array()); if ($lr) { echo '<br>সর্বশেষ চালানো: ' . esc_html(wp_date('d M, H:i', (int) ($lr['t'] ?? 0))) . ' · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . esc_html((string) $lr['err']) : ''); } ?></p>
+            <p style="margin:6px 0"><b>উত্তর লেখার AI:</b> <select id="fa-model"><?php $cm = (string) get_option('sb_fbai_model', 'gpt-terra'); foreach (array('gpt-terra' => 'GPT Terra (সাশ্রয়ী, ডিফল্ট)', 'sonnet55' => 'Claude Sonnet 5.5 (বাংলায় ভালো, ২× খরচ)', 'opus' => 'Claude Opus (৪× খরচ)', 'gpt-astra' => 'GPT-6 Astra (সবচেয়ে দামি, ১০× খরচ)') as $k => $l) { echo '<option value="' . esc_attr($k) . '"' . selected($cm, $k, false) . '>' . esc_html($l) . '</option>'; } ?></select> <span id="fa-model2" class="description"></span></p>
             <p style="margin:6px 0 0"><button type="button" class="button" id="fa-now">🔄 এখনই নতুন কমেন্ট দেখুন ও উত্তর দিন</button> <span id="fa-now2" class="description"><?php $nx = wp_next_scheduled('sb_fbai_auto_tick'); echo $nx ? 'পরের স্বয়ংক্রিয় চালানো: ' . esc_html(wp_date('H:i', $nx)) : ''; ?></span></p>
             <span id="fa-m2" class="description"></span>
         </div>
@@ -685,6 +734,7 @@ function sb_page_fbmemory() {
             if(!n){L.textContent='কিছু নেই।';}$('#fm2-m').textContent=n>150?'প্রথম ১৫০টি দেখানো হচ্ছে — খুঁজে নিন।':'';}
         $('#fm2-f').onchange=draw;$('#fm2-s').oninput=draw;
         $('#fm2-add').onclick=function(){var q=$('#fm2-nq').value.trim(),a=$('#fm2-na').value.trim();post({action:'sb_fbai_mem',what:'add',q:q,a:a}).then(function(x){if(x.success){location.reload();}else{$('#fm2-m').textContent='❌ '+x.data;}});};
+        $('#fa-model').onchange=function(){post({action:'sb_fbai_model',m:this.value}).then(function(x){$('#fa-model2').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};
         ['fa-c','fa-m'].forEach(function(id){$('#'+id).onchange=function(){post({action:'sb_fbai_auto',c:$('#fa-c').checked?1:0,m:$('#fa-m').checked?1:0}).then(function(x){$('#fa-m2').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};});
         $('#fa-now').onclick=function(){var b=this;b.disabled=true;$('#fa-now2').textContent='⏳ দেখছি… (১ মিনিট পর্যন্ত লাগতে পারে)';post({action:'sb_fbai_runnow'}).then(function(x){b.disabled=false;$('#fa-now2').textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success){setTimeout(function(){location.reload();},1800);}}).catch(function(){b.disabled=false;$('#fa-now2').textContent='❌ সংযোগ ব্যর্থ, পরে আবার চেষ্টা করুন';});};
         if(!D.some(function(r){return r.s==='auto';})){$('#fm2-f').value='mem';}
@@ -976,3 +1026,16 @@ function sb_fbai_auto_run($force_page = '') {
     update_option('sb_fbai_auto_last', array('t' => time(), 'sent' => $sent, 'err' => $err), false);
     delete_transient('sb_fbai_auto_lock');
 }
+
+add_action('wp_ajax_sb_fbai_model', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $m = sanitize_key($_POST['m'] ?? '');
+    if (!in_array($m, array('gpt-terra', 'sonnet55', 'opus', 'gpt-astra'), true)) {
+        wp_send_json_error('Unknown model.');
+    }
+    update_option('sb_fbai_model', $m, false);
+    wp_send_json_success('ok');
+});
