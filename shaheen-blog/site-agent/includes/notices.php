@@ -349,13 +349,23 @@ function csa_sn_branch_phones( $b ) {
 function csa_sn_arrange_blocks( $blocks, $hit ) {
 	$main  = array();
 	$phone = array();
+	$dl    = array();
 	foreach ( (array) $blocks as $b ) {
+		$has_pdf = false;
+		foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
+			if ( 'pdf' === ( $it['kind'] ?? '' ) && '' !== trim( (string) ( $it['url'] ?? '' ) ) ) {
+				$has_pdf = true;
+			}
+		}
 		if ( 'phones' === ( $b['t'] ?? '' ) ) {
 			$phone[] = $b;
+		} elseif ( 'buttons' === ( $b['t'] ?? '' ) && $has_pdf ) {
+			$dl[] = $b;   // the PDF download always comes after all the text
 		} else {
 			$main[] = $b;
 		}
 	}
+	$main = array_merge( $main, $dl );
 	$bp = csa_sn_branch_phones( $hit );
 	if ( $bp ) {
 		$phone = array( array( 't' => 'phones', 'h' => ( $phone[0]['h'] ?? '' ) ?: 'বিস্তারিত জানতে যোগাযোগ করুন:', 'nums' => implode( "\n", $bp ), 'addr' => (string) ( $hit['addr'] ?? '' ) ) );
