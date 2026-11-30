@@ -2489,7 +2489,7 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
     if (function_exists('csa_sn_sum_run')) {   // the SEO is written last, from the finished page (tables, class files and all)
         $sr = csa_sn_sum_run($d);
         if (!is_wp_error($sr)) {
-            foreach (array('summary', 'seo_t', 'seo_d', 'seo_k') as $k1) {
+            foreach (array('summary', 'intro', 'seo_t', 'seo_d', 'seo_k') as $k1) {
                 if (!empty($sr[$k1])) { $d[$k1] = $sr[$k1]; }
             }
             update_post_meta($id, '_sn', wp_slash($d));

@@ -712,6 +712,9 @@ function csa_sn_render( $id ) {
 		}
 		$blocks[ $bi ]['rows'] = $keep;
 	}
+	if ( '' !== trim( (string) ( $d['intro'] ?? '' ) ) ) {   // the news-style opening paragraph
+		$main .= '<div class="sn-card sn-txt sn-intro"><p>' . esc_html( trim( (string) $d['intro'] ) ) . '</p></div>';
+	}
 	foreach ( $blocks as $b ) {
 		$main .= csa_sn_block( $b );
 	}
@@ -997,6 +1000,7 @@ function csa_sn_clean( $d ) {
 		'topic'    => sanitize_text_field( $d['topic'] ?? '' ),
 		'year'     => sanitize_text_field( $d['year'] ?? '' ),
 		'summary'  => sanitize_textarea_field( $d['summary'] ?? '' ),
+		'intro'    => sanitize_textarea_field( $d['intro'] ?? '' ),
 		'expiry'   => preg_match( '/^\d{4}-\d{2}-\d{2}$/', $d['expiry'] ?? '' ) ? $d['expiry'] : '',
 		'cats'     => array_values( array_filter( array_map( 'absint', (array) ( $d['cats'] ?? array() ) ) ) ),
 		'newcat'   => sanitize_text_field( $d['newcat'] ?? '' ),
@@ -1287,13 +1291,13 @@ function csa_sn_sum_run( $d ) {
 			}
 		}
 	}
-	$sys = 'You write for a school notice page (Bangla). Return ONLY JSON: {"title":"page title in Bangla, max 70 characters: topic + year + branch, no school name repeated","slug":"link in lowercase English letters and hyphens only, 3-6 words, branch place name transliterated, e.g. kumilla-assistant-teacher-2026","summary":"1-2 plain sentences for the notice list","seo_t":"Google title, max 60 characters, topic + year + organisation/branch","seo_d":"Google description, 120-155 characters, says what the notice is, who can apply and the key date","seo_k":"one focus keyword phrase people would search, e.g. মাদারীপুর সহকারী শিক্ষক নিয়োগ ২০২৬"}. Use ONLY the facts given; never invent dates, numbers or names. Plain, warm, no hype.';
+	$sys = 'You write for a school notice page (Bangla). Return ONLY JSON: {"title":"page title in Bangla, max 70 characters: topic + year + branch, no school name repeated","slug":"link in lowercase English letters and hyphens only, 3-6 words, branch place name transliterated, e.g. kumilla-assistant-teacher-2026","summary":"1-2 plain sentences for the notice list","intro":"ONE news-style opening paragraph in Bangla, 3-4 sentences, shown at the top of the page (good for Google): first who published what and when, then the key numbers (for class-wise results: how many students in each class), then where to see the full list or download it. Real sentences, no bullet points, no hype","seo_t":"Google title, max 60 characters, topic + year + organisation/branch","seo_d":"Google description, 120-155 characters, says what the notice is, who can apply and the key date","seo_k":"one focus keyword phrase people would search, e.g. মাদারীপুর সহকারী শিক্ষক নিয়োগ ২০২৬"}. Use ONLY the facts given; never invent dates, numbers or names. Plain, warm, no hype.';
 	$m   = csa_sn_pick_model();
 	$r   = csa_jobs_ai_json( $sys, implode( "\n", $facts ), 'Notice: summary', 800, $m && csa_model( $m ) ? array( 'model_key' => $m ) : array() );
 	if ( is_wp_error( $r ) ) {
 		return $r;
 	}
-	return array( 'title' => sanitize_text_field( $r['title'] ?? '' ), 'slug' => sanitize_title( $r['slug'] ?? '' ), 'summary' => sanitize_textarea_field( $r['summary'] ?? '' ), 'seo_t' => sanitize_text_field( $r['seo_t'] ?? '' ), 'seo_d' => sanitize_textarea_field( $r['seo_d'] ?? '' ), 'seo_k' => sanitize_text_field( $r['seo_k'] ?? '' ) );
+	return array( 'title' => sanitize_text_field( $r['title'] ?? '' ), 'slug' => sanitize_title( $r['slug'] ?? '' ), 'summary' => sanitize_textarea_field( $r['summary'] ?? '' ), 'intro' => sanitize_textarea_field( $r['intro'] ?? '' ), 'seo_t' => sanitize_text_field( $r['seo_t'] ?? '' ), 'seo_d' => sanitize_textarea_field( $r['seo_d'] ?? '' ), 'seo_k' => sanitize_text_field( $r['seo_k'] ?? '' ) );
 }
 
 
@@ -1308,6 +1312,7 @@ function csa_sn_check( $d ) {
 	$add( '' !== trim( (string) ( $d['branch'] ?? '' ) ), 'শাখার নাম আছে' );
 	$add( '' !== trim( (string) ( $d['title'] ?? '' ) ), 'শিরোনাম আছে (খালি থাকলে সেভের সময় নিজে হবে)' );
 	$add( '' !== trim( (string) ( $d['summary'] ?? '' ) ), 'সারসংক্ষেপ আছে' );
+	$add( mb_strlen( trim( (string) ( $d['intro'] ?? '' ) ) ) >= 60, 'শুরুর অনুচ্ছেদ (খবরের মতো) ' . ( '' !== trim( (string) ( $d['intro'] ?? '' ) ) ? 'আছে' : 'নেই — SEO অংশ থেকে লেখান' ) );
 	$st = mb_strlen( (string) ( $d['seo_t'] ?? '' ) );
 	$sd = mb_strlen( (string) ( $d['seo_d'] ?? '' ) );
 	$add( $st >= 15 && $st <= 70, 'SEO শিরোনাম ' . ( $st ? '(' . $st . ' অক্ষর)' : 'নেই' ) );

@@ -143,6 +143,7 @@
 			'<p><button type="button" class="button button-primary button-large" data-aif="all">✨ সব ঘর AI দিয়ে লিখুন</button> <span id="sn-summsg"></span></p>' +
 			aif('পোস্টের শিরোনাম', 'title', '<input id="sn-title" value="' + esc(D.title || '') + '" placeholder="খালি রাখলে বিষয় + সাল + শাখা থেকে হবে">') +
 			aif('লিংক (ইংরেজি, যেমন kumilla-assistant-teacher-2026)', 'slug', '<input id="sn-slug" value="' + esc(D.slug || '') + '" placeholder="kumilla-assistant-teacher-2026">') +
+			aif('শুরুর অনুচ্ছেদ (পেজের ওপরে খবরের মতো ৩-৪ বাক্য — Google-এর জন্য ভালো)', 'intro', '<textarea id="sn-intro" rows="4">' + esc(D.intro || '') + '</textarea>') +
 			aif('সারসংক্ষেপ (তালিকা ও Google-এর জন্য, ১-২ লাইন)', 'summary', '<textarea id="sn-sum" rows="2">' + esc(D.summary || '') + '</textarea>') +
 			aif('SEO শিরোনাম (Google-এ যা দেখাবে, ~৬০ অক্ষর)', 'seo_t', '<input id="sn-st" value="' + esc(D.seo_t || '') + '">') +
 			aif('মেটা বিবরণ (~১২০-১৫৫ অক্ষর)', 'seo_d', '<textarea id="sn-sd" rows="2">' + esc(D.seo_d || '') + '</textarea>') +
@@ -173,7 +174,7 @@
 			f.on('select', function () { AIM = f.state().get('selection').map(function (a) { return a.toJSON().id; }).slice(0, 3); q('#sn-aipn').textContent = AIM.length + 'টা ছবি বাছা হয়েছে'; });
 			f.open();
 		};
-		[['#sn-topic', 'topic'], ['#sn-title', 'title'], ['#sn-year', 'year'], ['#sn-exp', 'expiry'], ['#sn-slug', 'slug'], ['#sn-sum', 'summary'], ['#sn-st', 'seo_t'], ['#sn-sd', 'seo_d'], ['#sn-sk', 'seo_k']].forEach(function (x) { var e = q(x[0]); if (!e) return; e.oninput = e.onchange = function () { D[x[1]] = this.value; save(); }; });
+		[['#sn-topic', 'topic'], ['#sn-title', 'title'], ['#sn-year', 'year'], ['#sn-exp', 'expiry'], ['#sn-slug', 'slug'], ['#sn-sum', 'summary'], ['#sn-intro', 'intro'], ['#sn-st', 'seo_t'], ['#sn-sd', 'seo_d'], ['#sn-sk', 'seo_k']].forEach(function (x) { var e = q(x[0]); if (!e) return; e.oninput = e.onchange = function () { D[x[1]] = this.value; save(); }; });
 		q('#sn-det').onchange = function () { D.detached = this.checked ? 1 : 0; save(); };
 		q('#sn-addb').onclick = function () { D.blocks.push(blank(q('#sn-addk').value)); draw(); };
 		q('#sn-aigo').onclick = go;
@@ -282,7 +283,7 @@
 		try {
 			var r = await fetch(SN.ajax, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'csa_sn_sum', model: curModel(), nonce: SN.nonce, data: JSON.stringify(D) }) }), j = await r.json();
 			if (!j.success) { m.textContent = '⚠ ' + j.data; $$('[data-aif]').forEach(function (b) { b.disabled = false; }); return; }
-			['title', 'slug', 'summary', 'seo_t', 'seo_d', 'seo_k'].forEach(function (k) { if (j.data[k] && (only === 'all' || only === k)) D[k] = j.data[k]; });
+			['title', 'slug', 'summary', 'intro', 'seo_t', 'seo_d', 'seo_k'].forEach(function (k) { if (j.data[k] && (only === 'all' || only === k)) D[k] = j.data[k]; });
 			draw(); app.querySelector('#sn-summsg').textContent = '✓ লেখা হয়েছে, দেখে নিন'; check();
 		} catch (e) { m.textContent = '⚠ ' + e.message; $$('[data-aif]').forEach(function (b) { b.disabled = false; }); }
 	}
