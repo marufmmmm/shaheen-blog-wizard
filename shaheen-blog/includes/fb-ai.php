@@ -788,7 +788,7 @@ add_action('wp_ajax_sb_fbai_runnow', function () {
     if (!(int) get_option('sb_fbai_auto_c', 0) && !(int) get_option('sb_fbai_auto_m', 0)) {
         wp_send_json_error('আগে "কমেন্টের উত্তর নিজে দেবে" চালু করুন।');
     }
-    if (get_transient('sb_fbai_auto_lock')) {
+    if (time() - (int) get_transient('sb_fbai_auto_lock') < 120) {   // lock holds its start time; an older one is stale (a killed run)
         wp_send_json_error('একটি চালানো এখনই চলছে, ১ মিনিট পরে আবার চাপুন।');
     }
     sb_fbai_auto_run();
@@ -905,10 +905,10 @@ function sb_fbai_auto_run($force_page = '') {
     if (!(int) get_option('sb_fbai_auto_c', 0) && !(int) get_option('sb_fbai_auto_m', 0)) {
         return;
     }
-    if (get_transient('sb_fbai_auto_lock')) {
+    if (time() - (int) get_transient('sb_fbai_auto_lock') < 120) {
         return;
     }
-    set_transient('sb_fbai_auto_lock', 1, 300);
+    set_transient('sb_fbai_auto_lock', time(), 300);
     @set_time_limit(0);
     $t0 = time();
     $c     = sb_share_cfg();
