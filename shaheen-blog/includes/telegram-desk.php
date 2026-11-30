@@ -179,7 +179,7 @@ function sb_desk_stkey($m) {
 
 function sb_desk_state($m) {
     $s = get_option(sb_desk_stkey($m), array());
-    if (!is_array($s) || empty($s['flow']) || (int) ($s['t'] ?? 0) < time() - 3 * HOUR_IN_SECONDS) {
+    if (!is_array($s) || empty($s['flow']) || (int) ($s['t'] ?? 0) < time() - 30 * MINUTE_IN_SECONDS) {
         return array();
     }
     return $s;
@@ -437,6 +437,61 @@ function sb_desk_start($m, $flow, $d = array()) {
     sb_desk_ask($m, $s);
 }
 
+/** Carry out a confirmed guess. */
+function sb_desk_route_do($m, $rt, $text) {
+    switch ($rt['intent']) {
+        case 'blog':
+        case 'notice':
+            sb_desk_quick($m, $rt['intent'], '' !== $rt['topic'] ? $rt['topic'] : $text, array());
+            return;
+        case 'rewrite':
+            sb_desk_start($m, 'blog', array('aids' => array(), 'rewrite' => 1, 'body' => 'rewrite'));
+            sb_desk_step($m, array('t' => $text));
+            return;
+        case 'news':
+            $us = sb_desk_urls($text);
+            if ($us) {
+                $s2 = array('flow' => 'news', 'i' => 1, 'd' => array('urls' => array_slice($us, 0, 5)));
+                sb_desk_save($m, $s2);
+                sb_desk_ask($m, $s2);
+            } else {
+                sb_desk_start($m, 'news', array('urls' => array()));
+            }
+            return;
+        case 'video':
+            if (function_exists('sb_fl_enqueue_many')) {
+                list($n, $L) = sb_fl_enqueue_many($text, 10);
+                sb_desk_say($m, $L ? implode("\n", $L) : '▶️ ভিডিওর লিংক পাইনি। শুধু লিংকটা পাঠান।');
+            }
+            return;
+        case 'edit_blog':
+            sb_desk_step($m, array('cb' => 'm:eblog'));
+            return;
+        case 'edit_news':
+            sb_desk_step($m, array('cb' => 'm:enews'));
+            return;
+        case 'edit_notice':
+            sb_desk_step($m, array('cb' => 'm:edit'));
+            return;
+    }
+}
+
+/** What does a plain message want? Returns array(intent, topic, say) or null. Intent: blog|rewrite|notice|news|video|edit_blog|edit_news|edit_notice|menu */
+function sb_desk_route($text) {
+    if (!function_exists('csa_jobs_ai_json')) {
+        return null;
+    }
+    $r = csa_jobs_ai_json('You route short messages for the publishing desk of a school group in Bangladesh. The message may be Bangla, English or Banglish. Return ONLY JSON {"intent":"blog|rewrite|notice|news|video|edit_blog|edit_news|edit_notice|menu","topic":"","say":"one short Bangla sentence saying what you understood"}. Meanings: blog = write a new blog article (put the subject in topic); rewrite = rewrite a given text or an article link in our own words; notice = publish a notice or circular (recruitment, scholarship, admission form, results; put the details in topic); news = add a news link to the press page; video = put a video link on YouTube and Instagram; edit_blog = change or add to an existing blog post (title, picture, summary, link, text); edit_news = change an existing news card; edit_notice = change an existing notice; menu = greeting, a question, or anything unclear. When unsure choose menu.', mb_substr($text, 0, 1500), 'Desk: route', 300);
+    if (is_wp_error($r) || !is_array($r)) {
+        return null;
+    }
+    $i = (string) ($r['intent'] ?? 'menu');
+    if (!in_array($i, array('blog', 'rewrite', 'notice', 'news', 'video', 'edit_blog', 'edit_news', 'edit_notice', 'menu'), true)) {
+        $i = 'menu';
+    }
+    return array('intent' => $i, 'topic' => trim(sanitize_text_field((string) ($r['topic'] ?? ''))), 'say' => mb_substr(sanitize_text_field((string) ($r['say'] ?? '')), 0, 200));
+}
+
 /** Plain messages: commands, shortcuts, or an answer to the current question. */
 function sb_desk_message($m) {
     $text = trim((string) (isset($m['text']) ? $m['text'] : (isset($m['caption']) ? $m['caption'] : '')));
@@ -495,6 +550,15 @@ function sb_desk_message($m) {
             return;
         }
         $newslink = !$s && '' === $cmd && !$fid && sb_desk_urls($text) && mb_strlen(trim(preg_replace('#https?://\S+#i', '', $text))) < 12;
+        if ('' === $cmd && !$s && !$fid && !$newslink && mb_strlen($text) >= 6) {   // plain words: the AI works out what is wanted
+            $rt = sb_desk_route($text);
+            if ($rt && 'menu' !== $rt['intent']) {
+                sb_desk_unlock($lock);
+                update_option('sb_desk_rt_' . md5((string) $m['chat']['id']), array('t' => time(), 'rt' => $rt, 'text' => $text), false);
+                sb_desk_say($m, '🧭 ' . esc_html($rt['say'] ?: 'বুঝেছি।') . "\n\nঠিক বুঝেছি?", array(array(sb_desk_btn('✅ হ্যাঁ, করো', 'rt:go'), sb_desk_btn('❌ না', 'rt:no'))));
+                return;
+            }
+        }
         if (in_array($cmd, array('menu', 'help', 'cancel'), true) || ('' === $cmd && !$s && !$fid && !$newslink)) {
             sb_desk_unlock($lock);
             if ('help' === $cmd) {
@@ -543,6 +607,18 @@ function sb_desk_message($m) {
 function sb_desk_step($m, $in) {
     $lock = sb_desk_lock($m);
     $cb   = isset($in['cb']) ? $in['cb'] : '';
+    if ('rt:go' === $cb || 'rt:no' === $cb) {   // the plain-words guess: confirm or drop
+        sb_desk_unlock($lock);
+        $k  = 'sb_desk_rt_' . md5((string) $m['chat']['id']);
+        $p  = get_option($k, array());
+        delete_option($k);
+        if ('rt:no' === $cb || empty($p['rt']) || (int) ($p['t'] ?? 0) < time() - 30 * MINUTE_IN_SECONDS) {
+            sb_desk_say($m, 'ঠিক আছে, বাদ দিলাম। /menu লিখে বেছে নিতে পারেন।');
+            return;
+        }
+        sb_desk_route_do($m, $p['rt'], (string) $p['text']);
+        return;
+    }
     if (0 === strpos($cb, 'sh:') && function_exists('sb_share_cb')) { // share approval buttons
         sb_desk_unlock($lock);
         sb_share_cb($m, $cb);
