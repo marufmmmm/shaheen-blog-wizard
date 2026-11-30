@@ -108,14 +108,24 @@
 		paint();
 	}
 	var AIM = [], FILES = [];
+	function isRes() { return D.type === 'britti_result'; }
+	function ensureRes() {
+		if (!isRes()) return;
+		D.blocks = D.blocks.filter(function (b) { return !((b.t === 'list' && !(b.lines || '').trim()) || (b.t === 'note' && !(b.body || '').trim())); });
+		if (!D.blocks.some(function (b) { return b.t === 'classes'; })) {
+			var ph = -1; D.blocks.forEach(function (b, i) { if (b.t === 'phones') ph = i; });
+			var nb = blank('classes'); if (ph < 0) D.blocks.push(nb); else D.blocks.splice(ph, 0, nb);
+		}
+	}
 	function curModel() { var s = document.getElementById('sn-model'); return s ? s.value : (SN.model || ''); }
 	function draw() {
+		ensureRes();
 		var t = typ();
 		var brList = '<datalist id="sn-brl">' + SN.branches.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist>';
 		app.innerHTML = '<div class="sn-ai"><b>✨ AI দিয়ে নোটিস বানান</b> <span class="description">যা আছে তা দিন — লেখা, ছবি, PDF/Word — একটা, দুইটা বা তিনটাই একসাথে দেওয়া যায়। তারপর একটা বাটন চাপুন, AI নিচের ঘরগুলো নিজে পূরণ করবে।</span>' +
 			'<p style="margin:8px 0 2px"><b>📝 লেখা</b> <span class="description">(ঐচ্ছিক — ফেসবুক পোস্ট বা নোটিশের লেখা পেস্ট করুন)</span></p><textarea id="sn-aitx" rows="3" placeholder="এখানে লেখা পেস্ট করুন…"></textarea>' +
 			'<p style="margin:8px 0 2px"><b>🖼 পোস্টারের ছবি</b> <span class="description">(ঐচ্ছিক — AI ছবির ভেতরের লেখা পড়বে। ছবি পেজে বসবে না, পেজে ছবি দিতে নিচে "ছবি" অংশ যোগ করুন)</span></p><button type="button" class="button" id="sn-aipic">🖼 ছবি বাছুন</button> <span id="sn-aipn">' + (AIM.length ? AIM.length + 'টা ছবি বাছা হয়েছে' : 'কোনো ছবি বাছা হয়নি') + '</span>' +
-			'<p style="margin:8px 0 2px"><b>📄 PDF বা Word ফাইল</b> <span class="description">(ঐচ্ছিক — ফাইলের লেখা হুবহু পেজে লেখা আকারে বসবে। ফাইল না বাছলে নিচের "PDF ডাউনলোড" বোতামের লিংকের ফাইলটাই পড়া হবে)</span></p><button type="button" class="button" id="sn-f2t">📄 ফাইল বাছুন</button> <span id="sn-f2tm" class="description">' + (FILES.length ? FILES.length + 'টা ফাইল বাছা হয়েছে' : 'কোনো ফাইল বাছা হয়নি') + '</span>' +
+			(isRes() ? '<p style="margin:8px 0 2px;padding:8px 10px;background:#eef6f0;border-radius:8px"><b>🎓 বৃত্তির ফল:</b> ফাইল নিচের <b>“শ্রেণি অনুযায়ী ফলাফল”</b> অংশে প্রতিটি ক্লাসের জন্য আলাদা দিন (PDF / Excel / Word)। এখানে আলাদা ফাইল লাগবে না।</p>' : '<p style="margin:8px 0 2px"><b>📄 PDF বা Word ফাইল</b> <span class="description">(ঐচ্ছিক — ফাইলের লেখা হুবহু পেজে লেখা আকারে বসবে। ফাইল না বাছলে নিচের "PDF ডাউনলোড" বোতামের লিংকের ফাইলটাই পড়া হবে)</span></p><button type="button" class="button" id="sn-f2t">📄 ফাইল বাছুন</button> <span id="sn-f2tm" class="description">' + (FILES.length ? FILES.length + 'টা ফাইল বাছা হয়েছে' : 'কোনো ফাইল বাছা হয়নি') + '</span>') +
 			'<p style="margin:12px 0 2px"><button type="button" class="button button-primary button-large" id="sn-aigo">✨ AI দিয়ে ঘর পূরণ করুন</button> <span id="sn-aimsg"></span></p><p class="description" style="margin:2px 0 0">শেষে নিচের ঘরগুলো একবার মিলিয়ে নিন, তারপর প্রকাশ করুন।</p></div>' +
 			'<div class="sn-top">' +
 			field('ধরন (<a href="' + esc(SN.settings) + '" target="_blank">নতুন ধরন যোগ / বদল</a>)', '<select id="sn-type">' + TYPES.map(function (x) { return opt(x.key, D.type, esc(x.label)); }).join('') + '</select>') +
@@ -123,7 +133,7 @@
 			field('শাখার নাম (পেজে যে লেখা দেখাবে — বাছাই করলে নিজে বসে যায়; চাইলে বদলান)', '<input id="sn-br" list="sn-brl" value="' + esc(D.branch || '') + '" placeholder="যেমন: টাঙ্গাইল শাখা" autocomplete="off">' + brList) +
 			field('বিষয়', '<input id="sn-topic" value="' + esc(D.topic || '') + '" placeholder="' + esc(t.topic) + '">') +
 			field('সাল', '<input id="sn-year" value="' + esc(D.year || '') + '">') +
-			field('আবেদনের শেষ তারিখ (মেয়াদ শেষ ব্যাজের জন্য)', '<input type="date" id="sn-exp" value="' + esc(D.expiry || '') + '">') +
+			(isRes() ? '' : field('আবেদনের শেষ তারিখ (মেয়াদ শেষ ব্যাজের জন্য)', '<input type="date" id="sn-exp" value="' + esc(D.expiry || '') + '">')) +
 			'</div>' +
 			'<h3>পেজের অংশ (ওপর থেকে নিচে এই ক্রমে দেখাবে)</h3><div id="sn-bl">' + D.blocks.map(blockHTML).join('') + '</div>' +
 			'<p class="sn-add">যোগ করুন: <select id="sn-addk">' + Object.keys(KIND).map(function (k) { return '<option value="' + k + '">' + KIND[k] + '</option>'; }).join('') + '</select> <button type="button" class="button" id="sn-addb">+ অংশ যোগ</button></p>' +
@@ -160,11 +170,11 @@
 			f.on('select', function () { AIM = f.state().get('selection').map(function (a) { return a.toJSON().id; }).slice(0, 3); q('#sn-aipn').textContent = AIM.length + 'টা ছবি বাছা হয়েছে'; });
 			f.open();
 		};
-		[['#sn-topic', 'topic'], ['#sn-title', 'title'], ['#sn-year', 'year'], ['#sn-exp', 'expiry'], ['#sn-slug', 'slug'], ['#sn-sum', 'summary'], ['#sn-st', 'seo_t'], ['#sn-sd', 'seo_d'], ['#sn-sk', 'seo_k']].forEach(function (x) { var e = q(x[0]); e.oninput = e.onchange = function () { D[x[1]] = this.value; save(); }; });
+		[['#sn-topic', 'topic'], ['#sn-title', 'title'], ['#sn-year', 'year'], ['#sn-exp', 'expiry'], ['#sn-slug', 'slug'], ['#sn-sum', 'summary'], ['#sn-st', 'seo_t'], ['#sn-sd', 'seo_d'], ['#sn-sk', 'seo_k']].forEach(function (x) { var e = q(x[0]); if (!e) return; e.oninput = e.onchange = function () { D[x[1]] = this.value; save(); }; });
 		q('#sn-det').onchange = function () { D.detached = this.checked ? 1 : 0; save(); };
 		q('#sn-addb').onclick = function () { D.blocks.push(blank(q('#sn-addk').value)); draw(); };
 		q('#sn-aigo').onclick = go;
-		q('#sn-f2t').onclick = function () {
+		if (q('#sn-f2t')) q('#sn-f2t').onclick = function () {
 			if (!window.wp || !wp.media) return;
 			var f = wp.media({ title: 'PDF বা Word ফাইল বাছুন (একাধিক হতে পারে)', multiple: true });
 			f.on('select', function () { FILES = f.state().get('selection').map(function (a) { return a.toJSON().id; }).slice(0, 3); q('#sn-f2tm').textContent = FILES.length + 'টা ফাইল বাছা হয়েছে'; });

@@ -183,7 +183,7 @@ function sb_desk_purge_files($s) {
         return;
     }
     $d   = (array) ($s['d'] ?? array());
-    $ids = array_merge((array) ($d['aids'] ?? array()), (array) ($d['word'] ?? array()), !empty($d['pdf_aid']) ? array($d['pdf_aid']) : array());
+    $ids = array_merge(array_map(function ($c) { return (int) ($c['aid'] ?? 0); }, (array) ($d['cls'] ?? array())), (array) ($d['aids'] ?? array()), (array) ($d['word'] ?? array()), !empty($d['pdf_aid']) ? array($d['pdf_aid']) : array());
     foreach (array_unique(array_map('intval', $ids)) as $i) {
         if ($i && 'attachment' === get_post_type($i)) {
             wp_delete_attachment($i, true);
@@ -231,6 +231,19 @@ function sb_desk_pend_sweep() {
 }
 
 /** Reads everything once (PDF, text, pictures) and returns what the AI understood. Used by the review step and the publish step. */
+/** Class name from a caption or file name ("চতুর্থ শ্রেণী", "class 5"...); '' when none. */
+function sb_desk_cls_label($t) {
+    $t = (string) $t;
+    $w = array('প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ', 'পঞ্চম', 'ষষ্ঠ', 'সপ্তম', 'অষ্টম', 'নবম', 'দশম');
+    if (preg_match('/(' . implode('|', $w) . ')\s*(শ্রেণী|শ্রেণি|ক্লাস)?/u', $t, $m)) {
+        return $m[1] . ' শ্রেণি';
+    }
+    if (preg_match('/(?:class|শ্রেণি|শ্রেণী|ক্লাস)\s*[-:]?\s*(\d{1,2})/iu', $t, $m) && (int) $m[1] >= 1 && (int) $m[1] <= 10) {
+        return $w[(int) $m[1] - 1] . ' শ্রেণি';
+    }
+    return '';
+}
+
 function sb_desk_notice_read($text, $aids, $o) {
     $orig = (string) $text;
     $pdfurl = !empty($o['pdf_aid']) ? (string) wp_get_attachment_url((int) $o['pdf_aid']) : (!empty($o['pdf_url']) ? (string) $o['pdf_url'] : '');
@@ -456,7 +469,12 @@ function sb_desk_ask($m, $s) {
             if ($n) { $got[] = $n . ' picture(s)'; }
             if (!empty($s['d']['pdf_aid'])) { $got[] = 'PDF'; }
             if (!empty($s['d']['word'])) { $got[] = count($s['d']['word']) . ' Word file(s)'; }
+            if (!empty($s['d']['cls'])) { $got[] = count($s['d']['cls']) . ' class file(s)'; }
             if (!empty($s['d']['text'])) { $got[] = 'text'; }
+            if ('britti_result' === ($s['d']['type'] ?? '')) {
+                $cl = array_map(function ($c) { return ($c['label'] ?: '?'); }, (array) ($s['d']['cls'] ?? array()));
+                return sb_desk_say($m, "🎓 <b>Scholarship result — send one file for each class</b>\n\nSend the result file of <b>each class</b> (PDF, Word or Excel), one by one. I find the class name from the file name; or write it as the caption, e.g. <i>চতুর্থ শ্রেণি</i>. Each class gets its own button on the page with its own table and download.\nYou can also send a poster picture or some text (result date, notes).\n\n" . ($cl ? '✅ So far: ' . esc_html(implode(', ', $cl)) . "\n\n" : '') . 'When all files are in, press "✅ Done".', array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
+            }
             return sb_desk_say($m, "📝 <b>" . esc_html($tl) . " notice — send me the material</b>\n\n<b>You can send any of these, in any mix, one after another:</b>\n• ✍️ Text (a Facebook post, or the notice words)\n• 🖼️ Poster picture(s): I read the words inside\n• 📄 PDF: I read it; you choose next whether the text and a download button go on the page\n• 📘 Word (.docx): the words and tables go on the page exactly (old Bijoy font is fixed to Unicode)\n\nWhen everything is sent, press <b>✅ Done</b>. Then I ask a few quick questions and show you a summary before anything is published.\n\n<i>Optional: this list helps if you type the text yourself:</i>\n" . sb_desk_template($s['d']['type'] ?? '') . ($got ? "\n\n✅ Received so far: " . implode(', ', $got) : ''), array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
         case 'pdftext':
             return sb_desk_say($m, "📄 <b>What should I do with your PDF?</b>\n• <b>Text + button</b>: the PDF's words are copied exactly onto the page (good for Google) and a download button is added. The file stays on the server.\n• <b>Text only</b>: same text on the page, but I delete the PDF from the server afterwards (saves space). No download button.\n• <b>Button only</b>: no text, just the download button.", array(array(sb_desk_btn('📝 Text + download button', 'pt:1')), array(sb_desk_btn('🗑 Text only (delete the PDF)', 'pt:2')), array(sb_desk_btn('⬇️ Button only', 'skip'), $x)));
@@ -941,6 +959,15 @@ function sb_desk_step($m, $in) {
             if (!empty($in['img'])) {
                 $d['aids'][] = (int) $in['img'];
             }
+            if (!empty($in['file']) && 'britti_result' === ($d['type'] ?? '')) {   // scholarship result: one file per class, each with its own button and table
+                $fa  = (int) $in['file'];
+                $lab = sb_desk_cls_label($t) ?: sb_desk_cls_label(wp_basename((string) get_attached_file($fa))) ?: sb_desk_cls_label(get_the_title($fa));
+                $d['cls'] = (array) ($d['cls'] ?? array());
+                $d['cls'][] = array('aid' => $fa, 'label' => $lab);
+                $t = '';
+                $in['file'] = 0;
+                sb_desk_pend_add(array($fa));
+            }
             if (!empty($in['file'])) {
                 $fp = (string) get_attached_file((int) $in['file']);
                 if ('docx' === strtolower(pathinfo($fp, PATHINFO_EXTENSION)) && function_exists('csa_sn_file_text')) {   // a Word file: its words become the notice text
@@ -971,13 +998,13 @@ function sb_desk_step($m, $in) {
                 if ($now && count($now['d']['aids'] ?? array()) === count($d2['aids'] ?? array()) && ($now['d']['pdf_aid'] ?? 0) === ($d2['pdf_aid'] ?? 0) && ($now['d']['text'] ?? '') === ($d2['text'] ?? '') && empty($now['ack'])) {
                     $now['ack'] = 1;
                     sb_desk_save($m, $now);
-                    sb_desk_say($m, '👍 Got it (' . count($d2['aids']) . ' picture(s)' . (!empty($d2['pdf_aid']) ? ', PDF' : '') . (!empty($d2['word']) ? ', Word' : '') . (!empty($d2['text']) ? ', text' : '') . '). Send more if you have it. If not, press "✅ Done".', array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
+                    sb_desk_say($m, '👍 Got it (' . count($d2['aids']) . ' picture(s)' . (!empty($d2['pdf_aid']) ? ', PDF' : '') . (!empty($d2['word']) ? ', Word' : '') . (!empty($d2['cls']) ? ', ' . count($d2['cls']) . ' class file(s): ' . esc_html(implode(', ', array_map(function ($c) { return $c['label'] ?: '?'; }, $d2['cls']))) : '') . (!empty($d2['text']) ? ', text' : '') . '). Send more if you have it. If not, press "✅ Done".', array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
                     $now['ack'] = 0;
                     sb_desk_save($m, $now);
                 }
                 return;
             }
-            if (!$d['aids'] && empty($d['pdf_aid']) && empty($d['word']) && '' === trim((string) ($d['text'] ?? ''))) {
+            if (!$d['aids'] && empty($d['pdf_aid']) && empty($d['word']) && empty($d['cls']) && '' === trim((string) ($d['text'] ?? ''))) {
                 $stay = true;
                 sb_desk_say($m, 'You sent nothing — send the filled list, or a picture/PDF.');
             }
@@ -2370,8 +2397,31 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
             }
         }
     }
+    if (!empty($o['cls']) && function_exists('csa_sn_file_text') && function_exists('csa_sn_table_split')) {   // class-wise result files
+        $items = array();
+        foreach ((array) $o['cls'] as $c) {
+            $caid = (int) ($c['aid'] ?? 0);
+            if (!$caid) { continue; }
+            $body = '';
+            $raw  = csa_sn_file_text($caid);
+            if (!is_wp_error($raw)) {
+                list($tb) = csa_sn_table_split($raw);
+                $cnt = 0;
+                foreach ($tb as $t1) {
+                    $n1 = count(csa_sn_lines($t1['body']));
+                    if ($n1 > $cnt) { $cnt = $n1; $body = $t1['body']; }
+                }
+            }
+            $cu  = (string) wp_get_attachment_url($caid);
+            $ext = strtolower(pathinfo($cu, PATHINFO_EXTENSION));
+            $items[] = array('label' => !empty($c['label']) ? $c['label'] : 'ফলাফল ' . (count($items) + 1), 'body' => $body, 'url' => $cu, 'kind' => in_array($ext, array('xls', 'xlsx'), true) ? 'xls' : (in_array($ext, array('doc', 'docx'), true) ? 'doc' : 'pdf'));
+        }
+        if ($items) {
+            $blocks[] = array('t' => 'classes', 'h' => 'শ্রেণি অনুযায়ী বৃত্তির ফলাফল', 'items' => $items);
+        }
+    }
     if (!empty($o['soc'])) {
-        $blocks[] = array('t' => 'social', 'h' => 'আমাদের সাথে থাকুন', 'ids' => array_values((array) $o['soc']));
+        $blocks[] = array('t' => 'social', 'h' => 'আমাদের সাথে থাকুন', 'h' => 'আমাদের সাথে থাকুন', 'ids' => array_values((array) $o['soc']));
     }
     if ($ph) {
         $blocks[] = array('t' => 'phones', 'h' => 'বিস্তারিত জানতে যোগাযোগ করুন:', 'nums' => implode("\n", $ph));   // contact box last
@@ -2445,7 +2495,7 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
         $gone[] = (int) $o['pdf_aid'];
     }
     $gone = array_unique(array_merge($gone, $read_aids));
-    sb_desk_pend_drop(array_merge($gone, (array) ($o['aids'] ?? array()), !empty($o['pdf_aid']) ? array((int) $o['pdf_aid']) : array(), $aids));
+    sb_desk_pend_drop(array_merge(array_map(function ($c) { return (int) ($c['aid'] ?? 0); }, (array) ($o['cls'] ?? array())), $gone, (array) ($o['aids'] ?? array()), !empty($o['pdf_aid']) ? array((int) $o['pdf_aid']) : array(), $aids));
     foreach ($gone as $gid) {
         if ($gid && 'attachment' === get_post_type($gid)) {
             wp_delete_attachment($gid, true);
