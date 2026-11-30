@@ -917,6 +917,10 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
     $c     = sb_share_cfg();
     $since = max((int) get_option('sb_fbai_auto_since', time()) - 1, time() - DAY_IN_SECONDS);   // the last 24 hours, newest first (what was already answered is skipped)
     $done  = (array) get_option('sb_fbai_auto_done', array());
+    if (!get_option('sb_fbai_reset218')) {   // one-time: re-check the last 24h once, so comments wrongly skipped as "praise" get a proper look (page-already-replied ones are skipped again safely)
+        $done = array();
+        update_option('sb_fbai_reset218', time(), false);
+    }
     $sent  = 0;
     $likes = 0;
     $err   = '';
