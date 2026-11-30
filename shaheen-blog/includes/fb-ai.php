@@ -342,6 +342,46 @@ function sb_fbai_style() {
         . "৩৮. যা জিজ্ঞেস করা হয়নি তা যোগ করবে না: যেমন কেউ ৫ম শ্রেণির কোচিং জিজ্ঞেস করলে শুধু প্রি-ক্যাডেট/অনলাইন ক্যাডেট কোচিংয়ের কথা বলো; \"বৃত্তি প্রস্তুতি\" ইত্যাদি তোমার জানা নেই এমন কিছু বলবে না।\n";
 }
 
+/** Word 3-shingles of a reply (to see how much two replies share). */
+function sb_fbai_shingles($t) {
+    $w = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower((string) $t), -1, PREG_SPLIT_NO_EMPTY);
+    $o = array();
+    for ($i = 0; $i + 2 < count($w); $i++) {
+        $o[$w[$i] . ' ' . $w[$i + 1] . ' ' . $w[$i + 2]] = 1;
+    }
+    return $o;
+}
+/** 0..1: how much of this reply's wording appears in a recent reply (the largest share). */
+function sb_fbai_overlap($reply, $recent) {
+    $a = sb_fbai_shingles($reply);
+    if (!$a) {
+        return 0;
+    }
+    $best = 0;
+    foreach ($recent as $r) {
+        $b = sb_fbai_shingles($r);
+        if ($b) {
+            $best = max($best, count(array_intersect_key($a, $b)) / count($a));
+        }
+    }
+    return $best;
+}
+/** One random "shape" hint per reply, so that answers do not look like one template. */
+function sb_fbai_shape() {
+    $h = array(
+        'শুরু করো শাখা বা জায়গার নাম দিয়ে (যদি থাকে), তারপর কাজের কথা।',
+        'শুরু করো প্রশ্নকারীর কথাটা ধরে ("আপনার প্রশ্নটি…" বা তার নিজের শব্দ দিয়ে)।',
+        'মাত্র এক বাক্যে সরাসরি উত্তর দাও।',
+        'দুটি ছোট বাক্য: প্রথমে তথ্য, পরে এখন কী করতে হবে।',
+        'শুরু করো সংক্ষিপ্ত ধন্যবাদ দিয়ে, তারপর তথ্য।',
+        'সাধারণ কথ্য-কাছাকাছি সহজ শব্দে লেখো, যেন একজন স্টাফ নিজে টাইপ করছেন।',
+        'তথ্য আগে, শেষে একটি ছোট আন্তরিক শুভকামনা।',
+        'শুরু করো সরাসরি মূল তথ্য দিয়ে; কোনো ভূমিকা নয়।',
+        'প্রশ্নের ধরন অনুযায়ী হালকা সহানুভূতি দিয়ে শুরু করো, তারপর সমাধান।',
+    );
+    return $h[random_int(0, count($h) - 1)];
+}
+
 function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
     if (!function_exists('csa_claude')) {
         return new WP_Error('sb_fbai', 'AI engine (Site Agent) is not loaded.');
@@ -359,7 +399,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
     $ctx = ($dm || '' === $post) ? array('caption' => '', 'media' => '', 'kind' => 'text', 'url' => '') : sb_fbai_post_ctx($c, $tok, $post);
     $br  = sb_fbai_branches_for($msg . ' ' . $ctx['caption']);
     list($good, $bad) = sb_fbai_refs_for($msg);
-    $recent = array_slice((array) get_option('sb_fbai_recent', array()), 0, 6);
+    $recent = array_slice((array) get_option('sb_fbai_recent', array()), 0, 10);
 
     $u  = "--- পোস্টের ক্যাপশন ---\n" . ('' !== $ctx['caption'] ? mb_substr($ctx['caption'], 0, 1800) : '(ক্যাপশন নেই)') . "\n";
     $u .= "\n--- পোস্টের " . ('video' === $ctx['kind'] ? 'ভিডিওতে' : ('photo' === $ctx['kind'] ? 'ছবিতে' : 'মিডিয়ায়')) . " যা দেখা/শোনা গেছে ---\n" . ('' !== $ctx['media'] ? $ctx['media'] : '(কিছু জানা নেই)') . "\n";
@@ -390,8 +430,20 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
         }
     }
     if ($recent) {
-        $u .= "\n--- সাম্প্রতিক উত্তর (এগুলোর মতো লিখবে না) ---\n- " . implode("\n- ", array_map(function ($x) { return mb_substr($x, 0, 160); }, $recent)) . "\n";
+        $u .= "\n--- সাম্প্রতিক উত্তর (এগুলোর মতো লিখবে না) ---\n- " . implode("\n- ", array_map(function ($x) { return mb_substr($x, 0, 200); }, $recent)) . "\n";
+        $cnt = array();   // phrases already repeated in the recent answers: do not use them again
+        foreach ($recent as $x) {
+            foreach (array_keys(sb_fbai_shingles($x)) as $sh) {
+                $cnt[$sh] = ($cnt[$sh] ?? 0) + 1;
+            }
+        }
+        arsort($cnt);
+        $worn = array_slice(array_keys(array_filter($cnt, function ($n) { return $n >= 2; })), 0, 12);
+        if ($worn) {
+            $u .= "\n--- এই বাক্যাংশগুলো আগের উত্তরে একাধিকবার এসেছে, আর ব্যবহার করবে না ---\n" . implode(' | ', $worn) . "\n";
+        }
     }
+    $u .= "\n--- এই উত্তরের গড়ন (মানতে হবে) ---\n" . sb_fbai_shape() . "\nরেফারেন্স উত্তর শুধু তথ্যের জন্য; তার বাক্য বা কাঠামো নকল করবে না। কাছাকাছি প্রশ্নেও শব্দ ও বাক্যগঠন নতুন হবে।\n";
     $u .= "\n=== " . ($dm ? 'মেসেঞ্জারে ইনবক্স মেসেজ (সৌজন্য সম্ভাষণ দিয়ে শুরু করা যায়; পোস্টের প্রসঙ্গ নেই)' : 'কমেন্ট') . " ===\n" . $msg . "\n\nশুধু JSON দাও।";
 
     $key = sb_fbai_pick_model();
@@ -412,6 +464,20 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
         $j = json_decode($m[0], true);
     }
     $reply = is_array($j) ? trim((string) ($j['reply'] ?? '')) : '';
+    if ('' !== $reply && $recent && sb_fbai_overlap($reply, $recent) > 0.3) {   // too close to a recent answer: once more, with another shape
+        $u2   = $u . "\n\n!! তোমার আগের খসড়া সাম্প্রতিক উত্তরের সাথে অনেক মিলে গেছে। সম্পূর্ণ নতুন গড়ন ও শব্দে আবার লেখো। এই নতুন গড়ন: " . sb_fbai_shape() . "\nশুধু JSON দাও।";
+        $res2 = csa_claude(array(array('role' => 'user', 'content' => $u2)), sb_fbai_system(), array('task' => 'chat', 'model_key' => $key, 'max_tokens' => 700, 'feature' => 'fb_reply'));
+        if (!is_wp_error($res2)) {
+            $t2 = '';
+            foreach ((array) ($res2['content'] ?? array()) as $b) {
+                $t2 .= (string) ($b['text'] ?? '');
+            }
+            if (preg_match('/\{.*\}/su', $t2, $m2) && is_array($j2 = json_decode($m2[0], true)) && '' !== trim((string) ($j2['reply'] ?? '')) && sb_fbai_overlap((string) $j2['reply'], $recent) < sb_fbai_overlap($reply, $recent)) {
+                $j     = $j2;
+                $reply = trim((string) $j2['reply']);
+            }
+        }
+    }
     $label = function_exists('csa_model') && csa_model((string) ($res['_model'] ?? $key)) ? csa_model((string) ($res['_model'] ?? $key))['label'] : $key;
     $info  = $label . ' · ' . ('' !== $ctx['caption'] ? 'ক্যাপশন ✔' : 'ক্যাপশন নেই') . ' · ' . ('' !== $ctx['media'] ? (!empty($ctx['src']) ? 'ইউটিউবের বর্ণনা ✔' : ('video' === $ctx['kind'] ? 'ভিডিও দেখা ✔ (সংরক্ষিত)' : 'ছবি দেখা ✔')) : ('text' === $ctx['kind'] ? 'মিডিয়া নেই' : 'মিডিয়া দেখা যায়নি')) . ' · শাখা ' . count($br) . 'টি · রেফারেন্স ' . count($good) . 'টি';
     return array('skip' => false, 'reply' => $reply, 'kind' => is_array($j) ? (string) ($j['kind'] ?? 'other') : 'other',
@@ -460,7 +526,7 @@ add_action('wp_ajax_sb_fbai_feedback', function () {
     if ('bad' !== $v && '' !== $a) {
         $rc = (array) get_option('sb_fbai_recent', array());
         array_unshift($rc, $a);
-        update_option('sb_fbai_recent', array_slice($rc, 0, 6), false);
+        update_option('sb_fbai_recent', array_slice($rc, 0, 10), false);
     }
     wp_send_json_success(array('refs' => count($refs)));
 });
@@ -547,6 +613,7 @@ function sb_page_fbmemory() {
             <label><input type="checkbox" id="fa-m" <?php checked((int) get_option('sb_fbai_auto_m', 0), 1); ?>> মেসেঞ্জার মেসেজের উত্তর নিজে দেবে (২৪ ঘণ্টার মধ্যের মেসেজ)</label></p>
             <p class="description" style="margin:0">প্রতি ৩ ঘণ্টায় একবার নতুন কমেন্ট/মেসেজ দেখে। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
             <?php $lr = (array) get_option('sb_fbai_auto_last', array()); if ($lr) { echo '<br>সর্বশেষ চালানো: ' . esc_html(wp_date('d M, H:i', (int) ($lr['t'] ?? 0))) . ' · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . esc_html((string) $lr['err']) : ''); } ?></p>
+            <p style="margin:6px 0 0"><button type="button" class="button" id="fa-now">🔄 এখনই নতুন কমেন্ট দেখুন ও উত্তর দিন</button> <span id="fa-now2" class="description"><?php $nx = wp_next_scheduled('sb_fbai_auto_tick'); echo $nx ? 'পরের স্বয়ংক্রিয় চালানো: ' . esc_html(wp_date('H:i', $nx)) : ''; ?></span></p>
             <span id="fa-m2" class="description"></span>
         </div>
         <?php $dl = (array) get_option('sb_fbai_daily', array()); ?>
@@ -594,6 +661,7 @@ function sb_page_fbmemory() {
         $('#fm2-f').onchange=draw;$('#fm2-s').oninput=draw;
         $('#fm2-add').onclick=function(){var q=$('#fm2-nq').value.trim(),a=$('#fm2-na').value.trim();post({action:'sb_fbai_mem',what:'add',q:q,a:a}).then(function(x){if(x.success){location.reload();}else{$('#fm2-m').textContent='❌ '+x.data;}});};
         ['fa-c','fa-m'].forEach(function(id){$('#'+id).onchange=function(){post({action:'sb_fbai_auto',c:$('#fa-c').checked?1:0,m:$('#fa-m').checked?1:0}).then(function(x){$('#fa-m2').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};});
+        $('#fa-now').onclick=function(){var b=this;b.disabled=true;$('#fa-now2').textContent='⏳ দেখছি… (১ মিনিট পর্যন্ত লাগতে পারে)';post({action:'sb_fbai_runnow'}).then(function(x){b.disabled=false;$('#fa-now2').textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success){setTimeout(function(){location.reload();},1800);}}).catch(function(){b.disabled=false;$('#fa-now2').textContent='❌ সংযোগ ব্যর্থ, পরে আবার চেষ্টা করুন';});};
         if(!D.some(function(r){return r.s==='auto';})){$('#fm2-f').value='mem';}
         $('#fm2-f').onchange=draw;draw();})();
     </script>
@@ -623,6 +691,22 @@ add_action('wp_ajax_sb_fbai_auto', function () {
     update_option('sb_fbai_auto_m', $m, false);
     sb_fbai_auto_schedule();
     wp_send_json_success('ok');
+});
+
+add_action('wp_ajax_sb_fbai_runnow', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    if (!(int) get_option('sb_fbai_auto_c', 0) && !(int) get_option('sb_fbai_auto_m', 0)) {
+        wp_send_json_error('আগে "কমেন্টের উত্তর নিজে দেবে" চালু করুন।');
+    }
+    if (get_transient('sb_fbai_auto_lock')) {
+        wp_send_json_error('একটি চালানো এখনই চলছে, ১ মিনিট পরে আবার চাপুন।');
+    }
+    sb_fbai_auto_run();
+    $lr = (array) get_option('sb_fbai_auto_last', array());
+    wp_send_json_success('দেখা শেষ · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . (string) $lr['err'] : ''));
 });
 
 function sb_fbai_auto_schedule() {
@@ -745,7 +829,7 @@ function sb_fbai_auto_run($force_page = '') {
             continue;
         }
         if ((int) get_option('sb_fbai_auto_c', 0) && $sent < $max) {
-            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.limit(50).order(reverse_chronological){id,message,from,created_time,comments.limit(5){from}}', 'limit' => 6), $tok);
+            $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.limit(50).order(reverse_chronological){id,message,from,created_time,comments.limit(5){from}}', 'limit' => 12), $tok);
             if (is_wp_error($p)) {
                 $err = 'কমেন্ট: ' . $p->get_error_message();
             } else {
@@ -803,7 +887,8 @@ function sb_fbai_auto_run($force_page = '') {
                         }
                         $w = sb_fbpub_call($c, $cid . '/comments', array('message' => $r['reply']), $tok);
                         if (is_wp_error($w)) {
-                            $err = $w->get_error_message();
+                            $err = 'উত্তর পোস্ট হয়নি: ' . $w->get_error_message();
+                            unset($done[$cid]);   // not posted: it must be tried again next time
                             continue;
                         }
                         $sent++;
