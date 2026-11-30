@@ -367,6 +367,7 @@ function sb_feature_labels() {
         'humanize'  => 'লেখা মানবিক করা',
         'langfix'   => 'ভাষা যাচাই ও সহজ করা',
         'image'     => 'AI ছবি',
+        'notice_file' => 'নোটিসের Word ফাইল → লেখা (ফন্ট ঠিক ও টেবিল)',
         'imgprompt' => 'ছবির প্রম্পট',
         'imgmeta'   => 'ছবির alt/শিরোনাম/ক্যাপশন (AI)',
         'legacy'    => 'আগের ব্যবহার (খাতা চালুর আগের)',

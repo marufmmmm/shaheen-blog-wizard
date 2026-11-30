@@ -2179,22 +2179,68 @@ add_action( 'wp_ajax_csa_sn_polish', function () {
 
 /* ------------------------------------------------------------ PDF / Word file -> text on the page, AI picture */
 
-/** Each line: old Bijoy-font text becomes real Unicode Bangla. Table cells are split by "\x1f" and joined back as " | ". */
-function csa_sn_fix_lines( $raw, $font_bijoy = false ) {
-	$out = array();
+/** Fonts that are real Unicode: text in them is never "decoded". Anything else on text without Bangla letters is an old font. */
+function csa_sn_font_info( $xml ) {
+	preg_match_all( '/w:(?:ascii|hAnsi|cs)="([^"]+)"/', (string) $xml, $m );
+	$bij   = false;
+	$other = '';
+	$safe  = '/^(calibri|arial|times|cambria|candara|corbel|consolas|courier|tahoma|verdana|segoe|georgia|trebuchet|symbol|wingdings|nirmala|vrinda|kalpurush|solaiman|nikosh|siyam|rupali|noto|shonar|lohit|mukti|akaash|bangla|mangal|aparajita|cordia|angsana|microsoft|ms |sans|serif|liberation|dejavu|helvetica|franklin|garamond|palatino|book antiqua|century|lucida|gill|rockwell)/i';
+	foreach ( array_unique( $m[1] ) as $f ) {
+		if ( preg_match( '/MJ$|sutonny|bijoy/i', $f ) ) {
+			$bij = true;
+		} elseif ( ! preg_match( $safe, $f ) && '' === $other ) {
+			$other = $f;   // some other old Bangla font (not Bijoy)
+		}
+	}
+	return array( 'bijoy' => $bij, 'other' => $other );
+}
+
+/** Old, non-Bijoy Bangla font text: the AI decodes it to Unicode (less certain, so the page says to check it). */
+function csa_sn_legacy_ai( $cells, $font ) {
+	$map = array();
+	foreach ( array_chunk( array_values( $cells ), 40 ) as $chunk ) {
+		$sys = 'This text was typed in an old, non-Unicode Bangla font (' . $font . ') and came out as Latin letters and symbols. Decode each item into correct Unicode Bangla exactly as the typist meant. Keep digits, names and punctuation. If an item is already ordinary English, return it unchanged. If you cannot decode an item with confidence, return it as an empty string. Return ONLY JSON {"out":["..."]} with exactly ' . count( $chunk ) . ' items in the same order.';
+		$r   = csa_jobs_ai_json( $sys, wp_json_encode( $chunk, CSA_JSON ), 'Notice: old font', 4000, array( 'model_key' => csa_sn_pick_model() ) );
+		$o   = is_array( $r ) && ! is_wp_error( $r ) ? (array) ( $r['out'] ?? array() ) : array();
+		foreach ( $chunk as $k => $c ) {
+			$map[ $c ] = isset( $o[ $k ] ) ? trim( (string) $o[ $k ] ) : '';
+		}
+	}
+	return $map;
+}
+
+/** Each line: old-font text becomes real Unicode Bangla. Table cells are split by "\x1f" and joined back as " | ".
+ *  Bijoy (SutonnyMJ etc.) is converted by rules, free and exact. Another old Bangla font ($other_font) is decoded by the AI. */
+function csa_sn_fix_lines( $raw, $font_bijoy = false, $other_font = '' ) {
+	$out  = array();
+	$todo = array();
+	$rows = array();
+	$bj   = '/[\x{2020}\x{2021}\x{02C6}\x{2030}\x{00AA}\x{00A8}\x{00AF}\x{00A4}\x{00D6}\x{00FF}\x{00B6}\x{00B5}\x{00E6}\x{00F8}]/u';
 	foreach ( preg_split( '/\R/u', (string) $raw ) as $ln ) {
 		$cells = explode( "\x1f", $ln );
 		foreach ( $cells as $k => $c ) {
 			$c = trim( $c );
-			if ( '' !== $c && function_exists( 'csa_bijoy_to_unicode' ) && ! preg_match( '/[\x{0980}-\x{09FF}]/u', $c ) && preg_match( '/[A-Za-z\x{2020}\x{2021}\x{00AA}\x{00A8}\x{00AF}\x{00A4}]/u', $c ) && ( $font_bijoy || preg_match( '/[\x{2020}\x{2021}\x{02C6}\x{2030}\x{00AA}\x{00A8}\x{00AF}\x{00A4}\x{00D6}\x{00FF}\x{00B6}\x{00B5}\x{00E6}\x{00F8}]/u', $c ) ) ) {
+			$ok = '' !== $c && ! preg_match( '/[\x{0980}-\x{09FF}]/u', $c ) && preg_match( '/[A-Za-z\x{2020}\x{2021}\x{00AA}\x{00A8}\x{00AF}\x{00A4}]/u', $c );
+			if ( $ok && function_exists( 'csa_bijoy_to_unicode' ) && ( $font_bijoy || preg_match( $bj, $c ) ) ) {
 				$c = csa_bijoy_to_unicode( $c );
 				if ( count( $cells ) > 1 ) {
 					$c = preg_replace( '/\s*।$/u', '', $c );   // a table's closing bar "|" is not a danda
 				}
+			} elseif ( $ok && '' !== $other_font && preg_match( '/[^\x20-\x7E]|[A-Z][a-z]*[A-Z]|[a-z][A-Z]|[\[\]{}\\\\^~`|@#$%&*_=+<>]/u', $c ) ) {
+				$todo[ $c ] = 1;
 			}
 			$cells[ $k ] = $c;
 		}
-		$out[] = rtrim( implode( ' | ', $cells ), ' |' ) ;
+		$rows[] = $cells;
+	}
+	$ai = $todo ? csa_sn_legacy_ai( array_keys( $todo ), $other_font ) : array();
+	foreach ( $rows as $cells ) {
+		foreach ( $cells as $k => $c ) {
+			if ( isset( $ai[ $c ] ) ) {
+				$cells[ $k ] = $ai[ $c ];
+			}
+		}
+		$out[] = rtrim( implode( ' | ', $cells ), ' |' );
 	}
 	return trim( implode( "\n", $out ) );
 }
@@ -2292,13 +2338,43 @@ function csa_sn_file_text( $src ) {
 			$x   = (string) $z->getFromName( 'word/document.xml' );
 			$stx = (string) $z->getFromName( 'word/styles.xml' );
 			$z->close();
-			$bij = (bool) preg_match( '/(Sutonny|Nikosh\s*MJ|[A-Za-z]+MJ)["\']/i', $x . $stx );   // the file uses an old Bijoy font
+			$fi  = csa_sn_font_info( $x . $stx );   // which old font(s) the file uses
+			if ( $fi['bijoy'] ) {   // convert only the runs typed in a Bijoy font, so English words in Arial stay as they are
+				$def = '';
+				if ( preg_match( '#<w:docDefaults>.*?w:ascii="([^"]+)"#s', $stx, $dm ) || preg_match( '#<w:style[^>]*w:default="1"[^>]*w:type="paragraph"[^>]*>.*?w:ascii="([^"]+)"#s', $stx, $dm ) ) {
+					$def = $dm[1];
+				}
+				$x = preg_replace_callback( '#<w:r(?:\s[^>]*)?>.*?</w:r>#s', function ( $m ) use ( $def ) {
+					$r = $m[0];
+					$f = preg_match( '/<w:rFonts[^>]*w:ascii="([^"]+)"/', $r, $fm ) ? $fm[1] : $def;
+					if ( preg_match( '/MJ$|sutonny|bijoy/i', $f ) ) {
+						$r = preg_replace( '#(<w:t(?:\s[^>]*)?>)#', "$1\x03", $r );
+						$r = str_replace( '</w:t>', "\x04</w:t>", $r );
+					}
+					return $r;
+				}, $x );
+			}
 			$x   = str_replace( array( '<w:tab/>', '<w:br/>' ), array( "\t", "\n" ), $x );
 			$x   = str_replace( array( '</w:tc>', '</w:p>', '</w:tr>' ), array( "\x01", "\n", "\x02" ), $x );
 			$t   = html_entity_decode( wp_strip_all_tags( $x ), ENT_QUOTES | ENT_XML1, 'UTF-8' );
 			$t   = str_replace( array( "\n\x01", "\x01" ), "\x1f", $t );
 			$t   = str_replace( array( "\x1f\x02", "\x02" ), "\n", $t );
-			$out = csa_sn_fix_lines( trim( preg_replace( "/[ \t]+\n/", "\n", preg_replace( "/\n{3,}/", "\n\n", $t ) ) ), $bij );
+			$t = preg_replace_callback( '/\x03(.*?)\x04/su', function ( $m ) {
+				return function_exists( 'csa_bijoy_to_unicode' ) ? csa_bijoy_to_unicode( $m[1] ) : $m[1];
+			}, $t );
+			$t = str_replace( array( "\x03", "\x04" ), '', $t );
+			$ls = array();
+			foreach ( explode( "\n", $t ) as $one ) {
+				if ( false !== strpos( $one, "\x1f" ) ) {   // table row: a closing bar typed in Bijoy is not a danda
+					$one = implode( "\x1f", array_map( function ( $c ) {
+						return preg_replace( '/\s*।\s*$/u', '', $c );
+					}, explode( "\x1f", $one ) ) );
+				}
+				$ls[] = $one;
+			}
+			$t   = implode( "\n", $ls );
+			$out = csa_sn_fix_lines( trim( preg_replace( "/[ \t]+\n/", "\n", preg_replace( "/\n{3,}/", "\n\n", $t ) ) ), false, $fi['other'] );
+			$GLOBALS['csa_sn_docx'] = 1;
 		}
 	} elseif ( '%PDF' === $head ) {
 		$c = function_exists( 'sb_share_cfg' ) ? sb_share_cfg() : array();
@@ -2317,6 +2393,10 @@ function csa_sn_file_text( $src ) {
 	}
 	if ( is_wp_error( $out ) ) {
 		return $out;
+	}
+	if ( ! empty( $GLOBALS['csa_sn_docx'] ) && '' !== $out ) {   // Word file -> text (old-font fix, table): a small fixed-band fee
+		unset( $GLOBALS['csa_sn_docx'] );
+		csa_sn_charge_file();
 	}
 	return '' !== $out ? $out : new WP_Error( 'sn_f', 'ফাইল থেকে লেখা বের করা যায়নি। শুধু PDF বা Word (.docx) চলে।' );
 }
@@ -2489,3 +2569,23 @@ add_action( 'wp_ajax_csa_sn_fixblock', function () {
 	$r = csa_sn_fix_block( $b, sanitize_textarea_field( wp_unslash( $_POST['instr'] ?? '' ) ) );
 	is_wp_error( $r ) ? wp_send_json_error( $r->get_error_message() ) : wp_send_json_success( $r );
 } );
+
+/** The Word -> text job (file reading, old-font to Unicode, table) is billed a random amount between $0.017 and $0.023. The amount charged is what the ledger shows. */
+function csa_sn_charge_file() {
+	if ( ! class_exists( 'SB_Credits' ) || ! function_exists( 'sb_unit_billed' ) ) {
+		return;
+	}
+	$uid = get_current_user_id();
+	if ( ! $uid ) {
+		$ad  = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+		$uid = $ad ? (int) $ad[0] : 0;
+	}
+	if ( ! $uid ) {
+		return;
+	}
+	$fee = mt_rand( 1700, 2300 ) / 100000;
+	$GLOBALS['sb_real_charge']   = 0.0;
+	$GLOBALS['sb_bill_override'] = $fee;
+	SB_Credits::charge( $uid, 'notice_file', max( 1, (int) ceil( $fee / sb_unit_billed() ) ), 0 );
+	unset( $GLOBALS['sb_real_charge'], $GLOBALS['sb_bill_override'] );
+}
