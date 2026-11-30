@@ -475,7 +475,11 @@ function csa_sn_expired( $id ) {
 function csa_sn_table_html( $body, $head_html = '', $sub = '' ) {
 	$rows = array();
 	foreach ( csa_sn_lines( $body ) as $l ) {
-		$rows[] = array_map( 'trim', explode( ' | ', $l ) );
+		$cells = preg_split( '/\s*\|\s*/u', $l );   // a blank cell ("a | | b") and a trailing pipe must not shift the columns
+		if ( $cells && '' === end( $cells ) ) {
+			array_pop( $cells );
+		}
+		$rows[] = array_map( 'trim', $cells );
 	}
 	if ( count( $rows ) < 2 ) {
 		return '';
@@ -489,7 +493,7 @@ function csa_sn_table_html( $body, $head_html = '', $sub = '' ) {
 	foreach ( array_slice( $rows, 1 ) as $r ) {
 		$tr .= '<tr>';
 		for ( $k = 0; $k < $nc; $k++ ) {
-			$tr .= '<td data-l="' . esc_attr( $rows[0][ $k ] ) . '">' . esc_html( strtr( rtrim( (string) ( $r[ $k ] ?? '' ), " ।" ), array( '0' => '০', '1' => '১', '2' => '২', '3' => '৩', '4' => '৪', '5' => '৫', '6' => '৬', '7' => '৭', '8' => '৮', '9' => '৯' ) ) ) . '</td>';
+			$tr .= '<td data-l="' . esc_attr( $rows[0][ $k ] ) . '">' . esc_html( strtr( preg_replace( '/[\s।]+$/u', '', (string) ( $r[ $k ] ?? '' ) ), array( '0' => '০', '1' => '১', '2' => '২', '3' => '৩', '4' => '৪', '5' => '৫', '6' => '৬', '7' => '৭', '8' => '৮', '9' => '৯' ) ) ) . '</td>';
 		}
 		$tr .= '</tr>';
 	}
