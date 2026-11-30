@@ -713,7 +713,7 @@ function csa_sn_render( $id ) {
 		$blocks[ $bi ]['rows'] = $keep;
 	}
 	if ( '' !== trim( (string) ( $d['intro'] ?? '' ) ) ) {   // the news-style opening paragraph
-		$main .= '<div class="sn-card sn-txt sn-intro"><p>' . esc_html( trim( (string) $d['intro'] ) ) . '</p></div>';
+		$main .= '<div class="sn-card sn-txt sn-intro">' . implode( '', array_map( function ( $pp ) { return '<p>' . esc_html( trim( $pp ) ) . '</p>'; }, preg_split( '/\R\s*\R/u', trim( (string) $d['intro'] ) ) ) ) . '</div>';
 	}
 	foreach ( $blocks as $b ) {
 		$main .= csa_sn_block( $b );
@@ -1291,9 +1291,18 @@ function csa_sn_sum_run( $d ) {
 			}
 		}
 	}
-	$sys = 'You write for a school notice page (Bangla). Return ONLY JSON: {"title":"page title in Bangla, max 70 characters: topic + year + branch, no school name repeated","slug":"link in lowercase English letters and hyphens only, 3-6 words, branch place name transliterated, e.g. kumilla-assistant-teacher-2026","summary":"1-2 plain sentences for the notice list","intro":"ONE opening paragraph for the top of the page, written like a good Bangla online news report (think a careful Bangladeshi newspaper website), 3-4 sentences that flow naturally. Open with the news itself (who got what, which exam, which branch, which date), vary the sentence openings, you MUST name the exam exactly as the page title or facts spell it (e.g. SEF ফাউন্ডেশন বৃত্তি পরীক্ষা ২০২৬), in the first sentence, give the class-wise numbers, then say how to find a result in a natural way: tap the class button and search by name or roll number, or download the PDF. Never use stiff filler such as এই পৃষ্ঠায় দেখা যাবে, never repeat প্রকাশ করেছে twice, no bullet points, no hype, no invented facts","seo_t":"Google title, max 60 characters, topic + year + organisation/branch","seo_d":"Google description, 120-155 characters, says what the notice is, who can apply and the key date","seo_k":"one focus keyword phrase people would search, e.g. মাদারীপুর সহকারী শিক্ষক নিয়োগ ২০২৬"}. Use ONLY the facts given; never invent dates, numbers or names. Plain, warm, no hype.';
+	foreach ( $d['blocks'] as $b ) {   // the top of each merit list, so the report can name real people and schools
+		$lists = 'classes' === ( $b['t'] ?? '' ) ? array_map( function ( $it ) { return array( $it['label'] ?? '', $it['body'] ?? '' ); }, (array) ( $b['items'] ?? array() ) ) : ( 'table' === ( $b['t'] ?? '' ) ? array( array( '', $b['body'] ?? '' ) ) : array() );
+		foreach ( $lists as $li ) {
+			$ln = csa_sn_lines( $li[1] );
+			if ( count( $ln ) > 1 ) {
+				$facts[] = 'Merit list ' . $li[0] . ' (columns: ' . $ln[0] . ') first rows: ' . implode( ' // ', array_slice( $ln, 1, 4 ) ) . '; total ' . ( count( $ln ) - 1 );
+			}
+		}
+	}
+	$sys = 'You write for a school notice page (Bangla). Return ONLY JSON: {"title":"page title in Bangla, max 70 characters: topic + year + branch, no school name repeated","slug":"link in lowercase English letters and hyphens only, 3-6 words, branch place name transliterated, e.g. kumilla-assistant-teacher-2026","summary":"1-2 plain sentences for the notice list","intro":"The opening report for the top of the page: 3 short paragraphs separated by a blank line (about 130-200 words in all), written like a professional Bangla online news report (think a careful Bangladeshi newspaper website: a strong lead, then detail, then what the reader should do). Paragraph 1 (the lead): the news itself (who got what, which exam, which branch, which date), vary the sentence openings, you MUST name the exam exactly as the page title or facts spell it (e.g. SEF ফাউন্ডেশন বৃত্তি পরীক্ষা ২০২৬), in the first sentence, give the class-wise numbers, who/what/when. Paragraph 2: the detail from the facts: the class, how many students received scholarships, the top merit positions with real names and schools from the merit list rows, anything notable such as several winners from one school (only if the rows show it). Paragraph 3: how to find a result in a natural way (tap the class button and search by name or roll number, or download the PDF) and, if a phone number or branch is in the facts, where to ask. Never use stiff filler such as এই পৃষ্ঠায় দেখা যাবে, never repeat প্রকাশ করেছে twice, no bullet points, no hype, no invented facts","seo_t":"Google title, max 60 characters, topic + year + organisation/branch","seo_d":"Google description, 120-155 characters, says what the notice is, who can apply and the key date","seo_k":"one focus keyword phrase people would search, e.g. মাদারীপুর সহকারী শিক্ষক নিয়োগ ২০২৬"}. Use ONLY the facts given; never invent dates, numbers or names. Plain, warm, no hype.';
 	$m   = csa_sn_pick_model();
-	$r   = csa_jobs_ai_json( $sys, implode( "\n", $facts ), 'Notice: summary', 800, $m && csa_model( $m ) ? array( 'model_key' => $m ) : array() );
+	$r   = csa_jobs_ai_json( $sys, implode( "\n", $facts ), 'Notice: summary', 1800, $m && csa_model( $m ) ? array( 'model_key' => $m ) : array() );
 	if ( is_wp_error( $r ) ) {
 		return $r;
 	}

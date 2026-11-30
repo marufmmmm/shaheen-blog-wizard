@@ -143,7 +143,7 @@
 			'<p><button type="button" class="button button-primary button-large" data-aif="all">✨ সব ঘর AI দিয়ে লিখুন</button> <span id="sn-summsg"></span></p>' +
 			aif('পোস্টের শিরোনাম', 'title', '<input id="sn-title" value="' + esc(D.title || '') + '" placeholder="খালি রাখলে বিষয় + সাল + শাখা থেকে হবে">') +
 			aif('লিংক (ইংরেজি, যেমন kumilla-assistant-teacher-2026)', 'slug', '<input id="sn-slug" value="' + esc(D.slug || '') + '" placeholder="kumilla-assistant-teacher-2026">') +
-			aif('শুরুর অনুচ্ছেদ (পেজের ওপরে খবরের মতো ৩-৪ বাক্য — Google-এর জন্য ভালো)', 'intro', '<textarea id="sn-intro" rows="4">' + esc(D.intro || '') + '</textarea>') +
+			aif('শুরুর অনুচ্ছেদ (পেজের ওপরে খবরের মতো ৩ অনুচ্ছেদ — Google-এর জন্য ভালো)', 'intro', '<textarea id="sn-intro" rows="9">' + esc(D.intro || '') + '</textarea>') +
 			aif('সারসংক্ষেপ (তালিকা ও Google-এর জন্য, ১-২ লাইন)', 'summary', '<textarea id="sn-sum" rows="2">' + esc(D.summary || '') + '</textarea>') +
 			aif('SEO শিরোনাম (Google-এ যা দেখাবে, ~৬০ অক্ষর)', 'seo_t', '<input id="sn-st" value="' + esc(D.seo_t || '') + '">') +
 			aif('মেটা বিবরণ (~১২০-১৫৫ অক্ষর)', 'seo_d', '<textarea id="sn-sd" rows="2">' + esc(D.seo_d || '') + '</textarea>') +
