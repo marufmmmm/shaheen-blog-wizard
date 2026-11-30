@@ -23,7 +23,7 @@ function sb_fbai_social_reason($t) {
     if ('' === $plain) {
         return 'শুধু ইমোজি/স্টিকার';
     }
-    $q = '/[?？]|কত|কিভাবে|কীভাবে|কোথায়|কখন|কবে|কেন|কোন|জানতে|জানান|জানাবেন|দাম|মূল্য|ফি(?![\p{L}\p{M}])|বেতন|খরচ|ভর্তি|ঠিকানা|ফোন|নাম্বার|নম্বর|যোগাযোগ|নিয়োগ|চাকরি|চাকুরি|সার্কুলার|বই|অর্ডার|কিনতে|শাখা|ক্লাস|ফলাফল|রেজাল্ট|(?<![\p{L}\p{M}])কি(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])কী(?![\p{L}\p{M}])|আগ্রহ|চাই|ক্যাডেট|কোচিং|\b(price|how|where|when|why|admission|fee|fees|address|phone|number|contact|job|apply|book|order|branch|class|result|cost|can|is|do|does|interest\w*|interesred|cadet|coaching|pre|want|need|admit|join)\b/iu';
+    $q = '/[?？]|কত|কিভাবে|কীভাবে|কোথায়|কখন|কবে|কেন|কোন|জানতে|জানান|জানাবেন|দাম|মূল্য|ফি(?![\p{L}\p{M}])|বেতন|খরচ|ভর্তি|ঠিকানা|ফোন|নাম্বার|নম্বর|যোগাযোগ|নিয়োগ|চাকরি|চাকুরি|সার্কুলার|বই|অর্ডার|কিনতে|শাখা|ক্লাস|ফলাফল|রেজাল্ট|(?<![\p{L}\p{M}])কি(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])কী(?![\p{L}\p{M}])|আগ্রহ|চাই|ক্যাডেট|কোচিং|\b(kobe|kbe|kokhon|kokhono|kothay|kothaye|koto|kemon|kivabe|kibhabe|keno|kon|ki|dibe|diben|dibo|dibena|dite|bolben|bolun|bolen|janan|janaben|jante|jaante|sakha|sakhay|shakha|shakhay|nibe|nebe|hobe|hbe|lagbe|dorkar|chai|plz|pls|please|result|resalt|ressult)\b|\b(price|how|where|when|why|admission|fee|fees|address|phone|number|contact|job|apply|book|order|branch|class|result|cost|can|is|do|does|interest\w*|interesred|cadet|coaching|pre|want|need|admit|join)\b/iu';
     if (preg_match($q, $t)) {
         return '';
     }
