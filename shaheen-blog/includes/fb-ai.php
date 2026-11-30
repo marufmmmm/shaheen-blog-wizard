@@ -683,6 +683,14 @@ function sb_page_fbmemory() {
             <p class="description" style="margin:0">প্রতি ১ ঘণ্টায় একবার গত ২৪ ঘণ্টার সব নতুন কমেন্ট/মেসেজ দেখে (নতুনগুলো আগে; ধন্যবাদ/শুভেচ্ছা/ইমোজিতে শুধু লাইক)। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
             <?php $lr = (array) get_option('sb_fbai_auto_last', array()); if ($lr) { echo '<br>সর্বশেষ চালানো: ' . esc_html(wp_date('d M, H:i', (int) ($lr['t'] ?? 0))) . ' · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . esc_html((string) $lr['err']) : ''); } ?></p>
             <p style="margin:6px 0"><b>উত্তর লেখার AI:</b> <select id="fa-model"><?php $cm = (string) get_option('sb_fbai_model', 'gpt-terra'); foreach (array('gpt-terra' => 'GPT Terra (সাশ্রয়ী, ডিফল্ট)', 'sonnet55' => 'Claude Sonnet 5.5 (বাংলায় ভালো, ২× খরচ)', 'opus' => 'Claude Opus (৪× খরচ)', 'gpt-astra' => 'GPT-6 Astra (সবচেয়ে দামি, ১০× খরচ)') as $k => $l) { echo '<option value="' . esc_attr($k) . '"' . selected($cm, $k, false) . '>' . esc_html($l) . '</option>'; } ?></select> <span id="fa-model2" class="description"></span></p>
+            <details style="margin:8px 0"><summary><b>⚡ ওয়েবহুক (কমেন্ট আসামাত্র সঙ্গে সঙ্গে দেখবে)</b> <span class="description"><?php echo get_option('sb_fbai_hook_seen') ? '— সর্বশেষ সংকেত: ' . esc_html(wp_date('d M H:i', (int) get_option('sb_fbai_hook_seen'))) : '— এখনো কোনো সংকেত আসেনি'; ?></span></summary>
+                <?php $hvt = (string) get_option('sb_fbai_hook_vt', ''); if ('' === $hvt) { $hvt = wp_generate_password(24, false); update_option('sb_fbai_hook_vt', $hvt, false); } ?>
+                <p class="description" style="margin:6px 0">Meta অ্যাপ → Webhooks → <b>Page</b> → Callback URL ও Verify token এই দুটো বসিয়ে Verify করুন, তারপর <b>feed</b>-এ Subscribe করুন।</p>
+                <p style="margin:4px 0"><b>Callback URL:</b> <code style="user-select:all"><?php echo esc_html(rest_url('sb/v1/fbhook')); ?></code></p>
+                <p style="margin:4px 0"><b>Verify token:</b> <code style="user-select:all"><?php echo esc_html($hvt); ?></code></p>
+                <p style="margin:4px 0"><b>App Secret</b> (নিরাপত্তা যাচাইয়ের জন্য, ঐচ্ছিক): <input type="password" id="fh-sec" style="width:260px" placeholder="<?php echo get_option('sb_fbai_hook_sec') ? 'সংরক্ষিত আছে' : ''; ?>"> <button type="button" class="button" id="fh-save">সেভ</button></p>
+                <p style="margin:4px 0"><button type="button" class="button" id="fh-sub">📌 পেজকে এই অ্যাপের feed-এ সাবস্ক্রাইব করুন</button> <span id="fh-m" class="description"></span></p>
+            </details>
             <p style="margin:6px 0 0"><button type="button" class="button" id="fa-now">🔄 এখনই নতুন কমেন্ট দেখুন ও উত্তর দিন</button> <span id="fa-now2" class="description"><?php $nx = wp_next_scheduled('sb_fbai_auto_tick'); echo $nx ? 'পরের স্বয়ংক্রিয় চালানো: ' . esc_html(wp_date('H:i', $nx)) : ''; ?></span></p>
             <span id="fa-m2" class="description"></span>
         </div>
@@ -737,6 +745,8 @@ function sb_page_fbmemory() {
         $('#fm2-add').onclick=function(){var q=$('#fm2-nq').value.trim(),a=$('#fm2-na').value.trim();post({action:'sb_fbai_mem',what:'add',q:q,a:a}).then(function(x){if(x.success){location.reload();}else{$('#fm2-m').textContent='❌ '+x.data;}});};
         $('#fa-model').onchange=function(){post({action:'sb_fbai_model',m:this.value}).then(function(x){$('#fa-model2').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};
         ['fa-c','fa-m'].forEach(function(id){$('#'+id).onchange=function(){post({action:'sb_fbai_auto',c:$('#fa-c').checked?1:0,m:$('#fa-m').checked?1:0}).then(function(x){$('#fa-m2').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};});
+        $('#fh-save').onclick=function(){post({action:'sb_fbai_hook',what:'secret',v:$('#fh-sec').value}).then(function(x){$('#fh-m').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};
+        $('#fh-sub').onclick=function(){$('#fh-m').textContent='⏳…';post({action:'sb_fbai_hook',what:'subscribe'}).then(function(x){$('#fh-m').textContent=x.success?'✔ '+x.data:'❌ '+x.data;});};
         $('#fa-now').onclick=function(){var b=this;b.disabled=true;$('#fa-now2').textContent='⏳ দেখছি… (১ মিনিট পর্যন্ত লাগতে পারে)';post({action:'sb_fbai_runnow'}).then(function(x){b.disabled=false;$('#fa-now2').textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success){setTimeout(function(){location.reload();},1800);}}).catch(function(){b.disabled=false;$('#fa-now2').textContent='❌ সংযোগ ব্যর্থ, পরে আবার চেষ্টা করুন';});};
         if(!D.some(function(r){return r.s==='auto';})){$('#fm2-f').value='mem';}
         $('#fm2-f').onchange=draw;draw();})();
@@ -1075,4 +1085,83 @@ add_action('wp_ajax_sb_fbai_model', function () {
     }
     update_option('sb_fbai_model', $m, false);
     wp_send_json_success('ok');
+});
+
+
+/* ================= Facebook webhook: a new comment wakes the auto-answer at once ================= */
+
+add_action('rest_api_init', function () {
+    register_rest_route('sb/v1', '/fbhook', array('methods' => array('GET', 'POST'), 'permission_callback' => '__return_true', 'callback' => 'sb_fbai_hook'));
+});
+
+function sb_fbai_hook(WP_REST_Request $r) {
+    if ('GET' === $r->get_method()) {   // Meta's verification handshake
+        $vt = (string) get_option('sb_fbai_hook_vt', '');
+        if ('' !== $vt && 'subscribe' === (string) $r->get_param('hub_mode') && hash_equals($vt, (string) $r->get_param('hub_verify_token'))) {
+            header('Content-Type: text/plain');
+            echo (string) $r->get_param('hub_challenge');
+            exit;
+        }
+        return new WP_REST_Response('forbidden', 403);
+    }
+    $raw = (string) $r->get_body();
+    $sec = (string) get_option('sb_fbai_hook_sec', '');
+    if ('' !== $sec) {   // with the App Secret saved, only Meta's signed calls count
+        $sig = (string) $r->get_header('x_hub_signature_256');
+        if ('' === $sig || !hash_equals('sha256=' . hash_hmac('sha256', $raw, $sec), $sig)) {
+            return new WP_REST_Response('bad signature', 403);
+        }
+    }
+    $j    = json_decode($raw, true);
+    $hit  = false;
+    foreach ((array) ($j['entry'] ?? array()) as $en) {
+        foreach ((array) ($en['changes'] ?? array()) as $ch) {
+            $v = (array) ($ch['value'] ?? array());
+            if ('feed' === ($ch['field'] ?? '') && 'comment' === ($v['item'] ?? '') && 'add' === ($v['verb'] ?? '') && (string) ($v['from']['id'] ?? '') !== (string) ($en['id'] ?? '')) {
+                $hit = true;
+            }
+        }
+    }
+    if (!$hit) {
+        return new WP_REST_Response('ok', 200);
+    }
+    update_option('sb_fbai_hook_seen', time(), false);
+    if (!get_transient('sb_fbai_hook_wait')) {
+        set_transient('sb_fbai_hook_wait', 1, 25);   // several comments close together: one run answers them all
+        register_shutdown_function(function () {
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            }
+            @ignore_user_abort(true);
+            sleep(20);   // let the burst finish, then answer everything new in one go
+            delete_transient('sb_fbai_auto_lock_hook');
+            sb_fbai_auto_run();
+        });
+    }
+    return new WP_REST_Response('ok', 200);
+}
+
+add_action('wp_ajax_sb_fbai_hook', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $what = (string) ($_POST['what'] ?? '');
+    if ('secret' === $what) {
+        $v = trim(sanitize_text_field(wp_unslash((string) ($_POST['v'] ?? ''))));
+        if ('' !== $v) {
+            update_option('sb_fbai_hook_sec', $v, false);
+        }
+        wp_send_json_success('ok');
+    }
+    if ('subscribe' === $what) {
+        $c   = sb_share_cfg();
+        $out = array();
+        foreach (function_exists('sb_fbpub_pages') ? sb_fbpub_pages() : array() as $pid => $pg) {
+            $w = sb_fbpub_call($c, $pid . '/subscribed_apps', array('subscribed_fields' => 'feed'), (string) $pg['token']);
+            $out[] = ($pg['name'] ?: $pid) . ': ' . (is_wp_error($w) ? $w->get_error_message() : 'ঠিক আছে');
+        }
+        wp_send_json_success(implode(' · ', $out) ?: 'কোনো পেজ নেই');
+    }
+    wp_send_json_error('?');
 });
