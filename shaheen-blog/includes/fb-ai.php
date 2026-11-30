@@ -811,6 +811,7 @@ function sb_fbai_auto_schedule() {
 }
 add_action('init', 'sb_fbai_auto_schedule');
 add_action('sb_fbai_auto_tick', 'sb_fbai_auto_run');
+add_action('sb_fbai_auto_more', 'sb_fbai_auto_run');
 
 /** Keep the answer in the memory page (status "auto" = sent by itself, not yet checked by the owner). */
 /** People the AI never answers (the chairman). Default list below; extra names/ids (one per line) in option sb_fbai_ignore. */
@@ -907,7 +908,7 @@ function sb_fbai_auto_run($force_page = '') {
     if (get_transient('sb_fbai_auto_lock')) {
         return;
     }
-    set_transient('sb_fbai_auto_lock', 1, 1800);
+    set_transient('sb_fbai_auto_lock', 1, 300);
     @set_time_limit(0);
     $t0 = time();
     $c     = sb_share_cfg();
@@ -916,6 +917,17 @@ function sb_fbai_auto_run($force_page = '') {
     $sent  = 0;
     $likes = 0;
     $err   = '';
+    $more  = false;   // true when the run stopped on its time budget: a follow-up run is scheduled
+    $persist = function () use (&$done, &$sent, &$err) {   // saved after every reply, so a run killed half-way loses nothing and the status never goes stale
+        $d = $done;
+        arsort($d);
+        update_option('sb_fbai_auto_done', array_slice($d, 0, 1500, true), false);
+        update_option('sb_fbai_auto_last', array('t' => time(), 'sent' => $sent, 'err' => $err), false);
+    };
+    register_shutdown_function(function () use (&$persist) {   // even a timeout/fatal ends here: save and release the lock
+        $persist();
+        delete_transient('sb_fbai_auto_lock');
+    });
     $max   = 150;   // every new comment of the hour; what does not fit waits for the next run
     $pages = function_exists('sb_fbpub_pages') ? sb_fbpub_pages() : array();
     foreach ($pages as $pid => $pg) {
@@ -979,8 +991,9 @@ function sb_fbai_auto_run($force_page = '') {
                             if ('' !== $msg) { sb_fbai_skiplog($msg, (string) ($cm['from']['name'] ?? ''), 'পেজ আগেই উত্তর দিয়েছে (বা আপনি নিজে দিয়েছেন) / উত্তর না দেওয়ার তালিকায় আছে'); }
                             continue;
                         }
-                        if ($sent >= $max || time() - $t0 > 1500) {
+                        if ($sent >= $max || time() - $t0 > 70) {
                             $cut = true;
+                            $more = true;
                             continue;   // out of time/quota: the rest waits for the next run
                         }
                         $r = sb_fbai_compose($tok, (string) $post['id'], mb_substr($msg, 0, 1000), 'comment');
@@ -990,6 +1003,7 @@ function sb_fbai_auto_run($force_page = '') {
                             continue;   // try again next time
                         }
                         $done[$cid] = time();
+                        $persist();
                         if (!empty($r['skip']) || '' === trim((string) ($r['reply'] ?? ''))) {
                             sb_fbai_day('skip');
                             sb_fbai_skiplog($msg, (string) ($cm['from']['name'] ?? ''), (string) ($r['why'] ?? '') ?: 'AI উত্তর দেওয়ার দরকার মনে করেনি');
@@ -1018,9 +1032,10 @@ function sb_fbai_auto_run($force_page = '') {
                             continue;
                         }
                         $sent++;
-                        sleep(mt_rand(3, 8));   // not a burst of replies
+                        sleep(mt_rand(1, 3));   // not a burst of replies
                         sb_fbai_day('rep');
                         sb_fbai_auto_log($msg, (string) $r['reply'], $r, (string) $post['id'], $cid, (string) ($cm['from']['name'] ?? ''), (string) ($w['id'] ?? ''), $pid);
+                        $persist();
                     }
                     if ($cut) {
                         $cc[$pkey] = (int) $oldc;   // not all answered: look at this post again next run
@@ -1072,6 +1087,9 @@ function sb_fbai_auto_run($force_page = '') {
     update_option('sb_fbai_auto_done', array_slice($done, 0, 1500, true), false);
     update_option('sb_fbai_auto_last', array('t' => time(), 'sent' => $sent, 'err' => $err), false);
     delete_transient('sb_fbai_auto_lock');
+    if ($more && !wp_next_scheduled('sb_fbai_auto_more')) {
+        wp_schedule_single_event(time() + 60, 'sb_fbai_auto_more');   // the rest of the backlog continues in a minute
+    }
 }
 
 add_action('wp_ajax_sb_fbai_model', function () {
