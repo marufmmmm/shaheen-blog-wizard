@@ -559,9 +559,7 @@ function csa_sn_block( $b ) {
 					$gf = csa_sn_block( array( 't' => 'gform', 'h' => ( $it['label'] ?? '' ) ?: 'অনলাইনে আবেদন করুন', 'url' => $u, 'height' => 900, 'nolink' => 1 ) );
 				}
 				$o .= '<a class="sn-btn ' . ( 'apply' === $k ? '' : $k ) . '" target="_blank" rel="noopener" href="' . esc_url( $u ) . '">' . $ic[ $k ] . ' ' . esc_html( csa_sn_btn_label( $it['label'] ?? '', $k ) ) . '</a>';
-				if ( 'pdf' === $k && '' === $pv ) { // a PDF button also shows the PDF in a viewer right on the page
-					$pv = csa_sn_pdf_viewer( (string) ( $it['url'] ?? '' ) );
-				}
+				// a PDF is only for download: no viewer on the page (its text is shown as normal page text instead)
 			}
 			return $pv . ( $o ? '<div class="sn-btns">' . $o . '</div>' : '' ) . $gf;   // the PDF first, its download button under it
 		case 'phones':
