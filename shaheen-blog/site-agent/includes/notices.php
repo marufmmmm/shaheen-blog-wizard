@@ -1273,6 +1273,33 @@ add_action( 'wp_ajax_csa_sn_ai', function () {
 	is_wp_error( $r ) ? wp_send_json_error( $r->get_error_message() ) : wp_send_json_success( $r );
 } );
 
+/** Numbers or categories in AI text that the facts never mention (guards against invented counts). Returns the offending items. */
+function csa_sn_unsupported( $r, $facts ) {
+	$norm = function ( $t ) { return strtr( (string) $t, '০১২৩৪৫৬৭৮৯', '0123456789' ); };
+	$f    = $norm( $facts );
+	$have = array();
+	preg_match_all( '/\d+/', $f, $mm );
+	foreach ( $mm[0] as $n ) {
+		$have[ ltrim( $n, '0' ) ] = 1;
+	}
+	$bad = array();
+	foreach ( array( 'summary', 'intro', 'seo_d' ) as $k ) {
+		$t = $norm( $r[ $k ] ?? '' );
+		preg_match_all( '/\d+/', $t, $m2 );
+		foreach ( $m2[0] as $n ) {
+			if ( ! isset( $have[ ltrim( $n, '0' ) ] ) ) {
+				$bad[ $n ] = 1;
+			}
+		}
+		foreach ( array( 'ট্যালেন্টপুল', 'সাধারণ বৃত্তি', 'সাধারণ ক্যাটাগরি' ) as $w ) {
+			if ( false !== mb_strpos( (string) ( $r[ $k ] ?? '' ), $w ) && false === mb_strpos( $facts, $w ) ) {
+				$bad[ $w ] = 1;
+			}
+		}
+	}
+	return array_keys( $bad );
+}
+
 /** Claude writes title, slug, short summary and Google/SEO fields from a cleaned notice form ($d from csa_sn_clean). */
 function csa_sn_sum_run( $d ) {
 	$ts    = csa_sn_opt( 'types' )[ $d['type'] ] ?? array();
@@ -1300,9 +1327,22 @@ function csa_sn_sum_run( $d ) {
 			}
 		}
 	}
-	$sys = 'You write for a school notice page (Bangla). Return ONLY JSON: {"title":"page title in Bangla, max 70 characters: topic + year + branch, no school name repeated","slug":"link in lowercase English letters and hyphens only, 3-6 words, branch place name transliterated, e.g. kumilla-assistant-teacher-2026","summary":"1-2 plain sentences for the notice list","intro":"The opening report for the top of the page: 3 short paragraphs separated by a blank line (about 130-200 words in all), written like a professional Bangla online news report (think a careful Bangladeshi newspaper website: a strong lead, then detail, then what the reader should do). Paragraph 1 (the lead): the news itself (who got what, which exam, which branch, which date), vary the sentence openings, you MUST name the exam exactly as the page title or facts spell it (e.g. SEF ফাউন্ডেশন বৃত্তি পরীক্ষা ২০২৬), in the first sentence, give the class-wise numbers, who/what/when. Paragraph 2: the detail from the facts: the class, how many students received scholarships, the top merit positions with real names and schools from the merit list rows, anything notable such as several winners from one school (only if the rows show it). If the facts have rows about ট্যালেন্টপুল / সাধারণ বৃত্তি or about students from শাহীন স্কুল ও ক্যাডেট কোচিং, state those numbers exactly as given in paragraph 2 (e.g. how many of the scholarship winners came from Shaheen School & Cadet Coaching, how many in talent pool and how many in general); never compute, estimate or guess them, and if they are not given, do not mention them. Paragraph 3: how to find a result in a natural way (tap the class button and search by name or roll number, or download the PDF) and, if a phone number or branch is in the facts, where to ask. STYLE RULES for the intro: write like a newspaper, in plain words. Use the word ফল/ফলাফল at most twice in the whole intro (use শিক্ষার্থী, তালিকা, বৃত্তি, মেধাতালিকা instead). Name each school at most once; do not repeat the same school with \"একই বিদ্যালয়\"; mention only the top three positions by name with their school, never pick scattered later positions like ষষ্ঠ/নবম/দশম; if one school has several winners say the count only when the rows clearly show it. Never write vague phrases like \"আরও শিক্ষার্থীর নামও রয়েছে\", never explain the obvious (e.g. matching school with position), and never end with a vague line like শাখায় জানতে পারেন: if a phone number is in the facts give it, otherwise say only that the list is on this page. Do not repeat the page title word for word in the second and third paragraph. Vary verbs (পেয়েছে/অর্জন করেছে/স্থান করে নিয়েছে/এগিয়ে আছে) instead of repeating হয়েছে/রয়েছে. Never use stiff filler such as এই পৃষ্ঠায় দেখা যাবে, never repeat প্রকাশ করেছে twice, no bullet points, no hype, no invented facts","seo_t":"Google title, max 60 characters, topic + year + organisation/branch","seo_d":"Google description, 120-155 characters, says what the notice is, who can apply and the key date","seo_k":"one focus keyword phrase people would search, e.g. মাদারীপুর সহকারী শিক্ষক নিয়োগ ২০২৬"}. Use ONLY the facts given; never invent dates, numbers or names. Plain, warm, no hype.';
+	$sys = 'You write for a school notice page (Bangla). Return ONLY JSON: {"title":"page title in Bangla, max 70 characters: topic + year + branch, no school name repeated","slug":"link in lowercase English letters and hyphens only, 3-6 words, branch place name transliterated, e.g. kumilla-assistant-teacher-2026","summary":"1-2 plain sentences for the notice list","intro":"The opening report for the top of the page: 3 short paragraphs separated by a blank line (about 130-200 words in all), written like a professional Bangla online news report (think a careful Bangladeshi newspaper website: a strong lead, then detail, then what the reader should do). Paragraph 1 (the lead): the news itself (who got what, which exam, which branch, which date), vary the sentence openings, you MUST name the exam exactly as the page title or facts spell it (e.g. SEF ফাউন্ডেশন বৃত্তি পরীক্ষা ২০২৬), in the first sentence, give the class-wise numbers, who/what/when. Paragraph 2: the detail from the facts: the class, how many students received scholarships, the top merit positions with real names and schools from the merit list rows, anything notable such as several winners from one school (only if the rows show it). If the facts have rows about ট্যালেন্টপুল / সাধারণ বৃত্তি or about students from শাহীন স্কুল ও ক্যাডেট কোচিং, state those numbers exactly as given in paragraph 2 (e.g. how many of the scholarship winners came from Shaheen School & Cadet Coaching, how many in talent pool and how many in general); never compute, estimate or guess them, and if they are not given, do not mention them. Paragraph 3: how to find a result in a natural way (tap the class button and search by name or roll number, or download the PDF) and, if a phone number or branch is in the facts, where to ask. STYLE RULES for the intro: write like a newspaper, in plain words. Use the word ফল/ফলাফল at most twice in the whole intro (use শিক্ষার্থী, তালিকা, বৃত্তি, মেধাতালিকা instead). Name each school at most once; do not repeat the same school with \"একই বিদ্যালয়\"; mention only the top three positions by name with their school, never pick scattered later positions like ষষ্ঠ/নবম/দশম; if one school has several winners say the count only when the rows clearly show it. Never write vague phrases like \"আরও শিক্ষার্থীর নামও রয়েছে\", never explain the obvious (e.g. matching school with position), and never end with a vague line like শাখায় জানতে পারেন: if a phone number is in the facts give it, otherwise say only that the list is on this page. Do not repeat the page title word for word in the second and third paragraph. Vary verbs (পেয়েছে/অর্জন করেছে/স্থান করে নিয়েছে/এগিয়ে আছে) instead of repeating হয়েছে/রয়েছে. Never use stiff filler such as এই পৃষ্ঠায় দেখা যাবে, never repeat প্রকাশ করেছে twice, no bullet points, no hype, no invented facts","seo_t":"Google title, max 60 characters, topic + year + organisation/branch","seo_d":"Google description, 120-155 characters, says what the notice is, who can apply and the key date","seo_k":"one focus keyword phrase people would search, e.g. মাদারীপুর সহকারী শিক্ষক নিয়োগ ২০২৬"}. Use ONLY the facts given; never invent dates, numbers or names. Never work out a category, count or meaning from empty cells, ranks, order or school names: an empty merit-position cell means unknown (it can be a tie), and talent-pool / general-scholarship / Shaheen-student counts exist only if a fact row states them. Never count or add numbers yourself except repeating a number stated in the facts. Plain, warm, no hype.';
 	$m   = csa_sn_pick_model();
-	$r   = csa_jobs_ai_json( $sys, implode( "\n", $facts ), 'Notice: summary', 1800, $m && csa_model( $m ) ? array( 'model_key' => $m ) : array() );
+	$ft  = implode( "\n", $facts );
+	$run = function ( $extra ) use ( $sys, $ft, $m ) {
+		return csa_jobs_ai_json( $sys, $ft . $extra, 'Notice: summary', 1800, $m && csa_model( $m ) ? array( 'model_key' => $m ) : array() );
+	};
+	$r = $run( '' );
+	$bad = is_wp_error( $r ) ? array() : csa_sn_unsupported( $r, $ft );
+	if ( $bad ) {   // the AI wrote something the facts do not say: ask once more, then drop the text rather than publish a guess
+		$r = $run( "\n\nYour previous text contained claims the facts do not support: " . implode( ', ', $bad ) . '. Rewrite without them; use only numbers and categories that appear in the facts above.' );
+		$bad = is_wp_error( $r ) ? array() : csa_sn_unsupported( $r, $ft );
+		if ( $bad ) {
+			$r['intro'] = '';
+		}
+	}
+
 	if ( is_wp_error( $r ) ) {
 		return $r;
 	}
