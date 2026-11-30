@@ -1340,13 +1340,14 @@ function csa_sn_sum_run( $d ) {
 		$bad = is_wp_error( $r ) ? array() : csa_sn_unsupported( $r, $ft );
 		if ( $bad ) {
 			$r['intro'] = '';
+			$r['warn']  = $bad;
 		}
 	}
 
 	if ( is_wp_error( $r ) ) {
 		return $r;
 	}
-	return array( 'title' => sanitize_text_field( $r['title'] ?? '' ), 'slug' => sanitize_title( $r['slug'] ?? '' ), 'summary' => strtr( sanitize_textarea_field( $r['summary'] ?? '' ), '0123456789', '০১২৩৪৫৬৭৮৯' ), 'intro' => strtr( sanitize_textarea_field( $r['intro'] ?? '' ), '0123456789', '০১২৩৪৫৬৭৮৯' ), 'seo_t' => sanitize_text_field( $r['seo_t'] ?? '' ), 'seo_d' => sanitize_textarea_field( $r['seo_d'] ?? '' ), 'seo_k' => sanitize_text_field( $r['seo_k'] ?? '' ) );
+	return array( 'title' => sanitize_text_field( $r['title'] ?? '' ), 'slug' => sanitize_title( $r['slug'] ?? '' ), 'summary' => strtr( sanitize_textarea_field( $r['summary'] ?? '' ), '0123456789', '০১২৩৪৫৬৭৮৯' ), 'intro' => strtr( sanitize_textarea_field( $r['intro'] ?? '' ), '0123456789', '০১২৩৪৫৬৭৮৯' ), 'seo_t' => sanitize_text_field( $r['seo_t'] ?? '' ), 'seo_d' => sanitize_textarea_field( $r['seo_d'] ?? '' ), 'seo_k' => sanitize_text_field( $r['seo_k'] ?? '' ), 'warn' => implode( ', ', (array) ( $r['warn'] ?? array() ) ) );
 }
 
 
