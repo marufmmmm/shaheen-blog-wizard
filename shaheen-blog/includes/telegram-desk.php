@@ -189,6 +189,66 @@ function sb_desk_purge_files($s) {
             wp_delete_attachment($i, true);
         }
     }
+    sb_desk_pend_drop($ids);
+}
+
+/** Files sent for a notice but not yet used: remembered so that abandoned ones can be removed after 24 hours. */
+function sb_desk_pend_add($ids) {
+    $p = (array) get_option('sb_desk_pend', array());
+    foreach ((array) $ids as $i) {
+        if ((int) $i) {
+            $p[(int) $i] = time();
+        }
+    }
+    update_option('sb_desk_pend', $p, false);
+}
+function sb_desk_pend_drop($ids) {
+    $p = (array) get_option('sb_desk_pend', array());
+    foreach ((array) $ids as $i) {
+        unset($p[(int) $i]);
+    }
+    update_option('sb_desk_pend', $p, false);
+}
+function sb_desk_pend_sweep() {
+    if (get_transient('sb_desk_sweep')) {
+        return;
+    }
+    set_transient('sb_desk_sweep', 1, HOUR_IN_SECONDS);
+    $p = (array) get_option('sb_desk_pend', array());
+    $ch = false;
+    foreach ($p as $id => $t) {
+        if ($t < time() - DAY_IN_SECONDS) {
+            if ('attachment' === get_post_type((int) $id)) {
+                wp_delete_attachment((int) $id, true);
+            }
+            unset($p[$id]);
+            $ch = true;
+        }
+    }
+    if ($ch) {
+        update_option('sb_desk_pend', $p, false);
+    }
+}
+
+/** Reads everything once (PDF, text, pictures) and returns what the AI understood. Used by the review step and the publish step. */
+function sb_desk_notice_read($text, $aids, $o) {
+    $orig = (string) $text;
+    $pdfurl = !empty($o['pdf_aid']) ? (string) wp_get_attachment_url((int) $o['pdf_aid']) : (!empty($o['pdf_url']) ? (string) $o['pdf_url'] : '');
+    $bh0    = function_exists('csa_sn_branch_hit') ? csa_sn_branch_hit(array($o['branch'] ?? '')) : null;
+    $bn0    = $bh0 ? trim(wp_strip_all_tags((string) $bh0['name'])) : '';
+    $pr     = ('' !== $pdfurl && function_exists('csa_sn_pdf_read')) ? csa_sn_pdf_read($pdfurl, $bn0) : null;
+    if ($pr && !$aids && mb_strlen(trim((string) $text)) < 15) {
+        $facts = array();
+        foreach ($pr['facts'] as $f) {
+            $facts[] = $f['l'] . ': ' . $f['v'];
+        }
+        $text = trim((string) $text . "\n" . $pr['summary'] . "\n" . implode("\n", $facts));
+    }
+    $r = csa_sn_ai_fill(mb_substr((string) $text, 0, 6000), $aids);   // a long list (a table) is not sent whole to the AI: it goes onto the page as it is
+    if (is_wp_error($r)) {
+        return $r;
+    }
+    return array('r' => $r, 'pr' => $pr, 'key' => md5($orig . '|' . implode(',', (array) $aids) . '|' . (int) ($o['pdf_aid'] ?? 0)));
 }
 
 function sb_desk_state($m) {
@@ -250,7 +310,7 @@ function sb_desk_steps($flow, $d) {
         return array('links', 'confirm');
     }
     if ('notice' === $flow) {
-        return array_merge(array('type', 'details'), !empty($d['pdf_aid']) ? array('pdftext') : array(), array('pic', 'card', 'confirm'));
+        return array_merge(array('type', 'details'), !empty($d['pdf_aid']) ? array('pdftext') : array(), array('pic', 'card', 'review', 'confirm'));
     }
     $pic = array('image');
     if ('pick' === ($d['imgmode'] ?? '')) {
@@ -384,6 +444,35 @@ function sb_desk_ask($m, $s) {
             return sb_desk_say($m, "📝 <b>" . esc_html($tl) . " notice — send me the material</b>\n\n<b>You can send any of these, in any mix, one after another:</b>\n• ✍️ Text (a Facebook post, or the notice words)\n• 🖼️ Poster picture(s): I read the words inside\n• 📄 PDF: I read it; you choose next whether the text and a download button go on the page\n• 📘 Word (.docx): the words and tables go on the page exactly (old Bijoy font is fixed to Unicode)\n\nWhen everything is sent, press <b>✅ Done</b>. Then I ask a few quick questions and show you a summary before anything is published.\n\n<i>Optional: this list helps if you type the text yourself:</i>\n" . sb_desk_template($s['d']['type'] ?? '') . ($got ? "\n\n✅ Received so far: " . implode(', ', $got) : ''), array(array(sb_desk_btn('✅ Done', 'done'), sb_desk_btn('❌ Cancel', 'cancel'))));
         case 'pdftext':
             return sb_desk_say($m, "📄 <b>What should I do with your PDF?</b>\n• <b>Text + button</b>: the PDF's words are copied exactly onto the page (good for Google) and a download button is added. The file stays on the server.\n• <b>Text only</b>: same text on the page, but I delete the PDF from the server afterwards (saves space). No download button.\n• <b>Button only</b>: no text, just the download button.", array(array(sb_desk_btn('📝 Text + download button', 'pt:1')), array(sb_desk_btn('🗑 Text only (delete the PDF)', 'pt:2')), array(sb_desk_btn('⬇️ Button only', 'skip'), $x)));
+        case 'review':
+            $d = $s['d'];
+            sb_desk_say($m, '⏳ Reading everything now. Please wait a moment…');
+            $a = sb_desk_notice_read((string) ($d['text'] ?? ''), (array) ($d['aids'] ?? array()), $d);
+            if (is_wp_error($a)) {
+                return sb_desk_say($m, "⚠️ I could not read it just now (" . esc_html($a->get_error_message()) . ").\nYou can try again, or go on and fix things on the page afterwards.", array(array(sb_desk_btn('🔁 Try again', 'again'), sb_desk_btn('➡️ Go on anyway', 'done')), array($x)));
+            }
+            $r = $a['r'];
+            $s['d']['pre'] = $a;
+            sb_desk_save($m, $s);
+            $ln = array();
+            $types = csa_sn_opt('types');
+            $tt = !empty($d['type']) && isset($types[$d['type']]) ? $types[$d['type']]['label'] : (isset($r['type'], $types[$r['type']]) ? $types[$r['type']]['label'] : 'General');
+            $ln[] = '📌 Type: ' . esc_html($tt);
+            if (!empty($r['branch']) || !empty($d['branch'])) { $ln[] = '📍 Branch: ' . esc_html(wp_strip_all_tags(($d['branch'] ?? '') ?: $r['branch'])); }
+            if (!empty($r['topic'])) { $ln[] = '📝 About: ' . esc_html(mb_substr($r['topic'], 0, 120)); }
+            if (!empty($r['expiry'])) { $ln[] = '📅 Deadline: ' . esc_html($r['expiry']); }
+            $cl = array();
+            foreach (array_slice((array) ($r['cards'] ?? array()), 0, 8) as $c) {
+                if (!empty($c['l']) && !empty($c['v'])) { $cl[] = '   • ' . esc_html($c['l']) . ': ' . esc_html($c['v']); }
+            }
+            if ($a['pr'] && !empty($a['pr']['facts'])) {
+                foreach (array_slice($a['pr']['facts'], 0, 6) as $f) { $cl[] = '   • ' . esc_html($f['l']) . ': ' . esc_html($f['v']); }
+            }
+            if ($cl) { $ln[] = "🗂 Info cards:\n" . implode("\n", array_slice(array_unique($cl), 0, 10)); }
+            if (!empty($r['conditions'])) { $ln[] = '📋 Rules found: ' . count((array) $r['conditions']); }
+            if (!empty($r['links'])) { $ln[] = '🔗 Links found: ' . count((array) $r['links']); }
+            if (!empty($d['word'])) { $ln[] = '📘 Word file(s): the full words and tables go on the page as they are'; }
+            return sb_desk_say($m, "🔎 <b>This is what I understood</b>\n\n" . implode("\n", $ln) . "\n\n<b>Is it right?</b> If something is wrong or missing, just <b>type the correction</b> in one message (for example: <i>The exam date is 5 December 2026</i>). I will read again.", array(array(sb_desk_btn('✅ Looks right, continue', 'done')), array(sb_desk_btn('🔁 Read again', 'again'), $x)));
         case 'pic':
             if (!empty($s['d']['aids'])) {
                 return sb_desk_say($m, "🖼️ <b>Your picture(s)</b>\n• <b>Show on the page</b>: the picture stays on the page.\n• <b>Only read it</b>: I read the words, then delete the picture from the server. The page gets one AI picture instead.", array(array(sb_desk_btn('🖼 Show on the page', 'skip'), sb_desk_btn('📖 Only read, then delete', 'pic:read')), array($x)));
@@ -650,6 +739,7 @@ function sb_desk_message($m) {
 
 /** One answer (text, file or button) for the current question. */
 function sb_desk_step($m, $in) {
+    sb_desk_pend_sweep();
     $lock = sb_desk_lock($m);
     $cb   = isset($in['cb']) ? $in['cb'] : '';
     if ('rt:go' === $cb || 'rt:no' === $cb) {   // the plain-words guess: confirm or drop
@@ -852,6 +942,7 @@ function sb_desk_step($m, $in) {
             if ('' !== $t && '' === $cb) {
                 $d['text'] = trim(($d['text'] ?? '') . "\n" . $t);
             }
+            sb_desk_pend_add(array_merge(!empty($in['img']) ? array((int) $in['img']) : array(), !empty($in['file']) ? array((int) $in['file']) : array()));
             if ('done' !== $cb) {
                 $stay = true;
                 $s['d'] = $d;
@@ -887,6 +978,16 @@ function sb_desk_step($m, $in) {
             } else {
                 $stay = true;
             }
+            break;
+        case 'review':
+            if ('done' === $cb) {
+                break;
+            }
+            unset($d['pre']);
+            if ('' !== $t && '' === $cb) {
+                $d['text'] = trim(($d['text'] ?? '') . "\nCorrection from the sender (this is the truth): " . $t);
+            }
+            $stay = true;
             break;
         case 'pic':
             if ('pic:read' === $cb) {
@@ -1084,7 +1185,7 @@ function sb_desk_step($m, $in) {
     $s['d'] = $d;
     sb_desk_save($m, $s);
     sb_desk_unlock($lock);
-    if ($stay && 'details' !== $k) {
+    if ($stay && 'details' !== $k && 'review' !== $k) {
         sb_desk_say($m, 'For this step use the buttons below or give a proper answer 🙂');
     }
     sb_desk_ask($m, $s);
@@ -2130,20 +2231,15 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
         return new WP_Error('sb_desk', 'The notice system (Site Agent) is not active.');
     }
     $pdfurl = !empty($o['pdf_aid']) ? (string) wp_get_attachment_url((int) $o['pdf_aid']) : (!empty($o['pdf_url']) ? (string) $o['pdf_url'] : '');
-    $bh0    = function_exists('csa_sn_branch_hit') ? csa_sn_branch_hit(array($o['branch'] ?? '')) : null;
-    $bn0    = $bh0 ? trim(wp_strip_all_tags((string) $bh0['name'])) : '';
-    $pr     = ('' !== $pdfurl && function_exists('csa_sn_pdf_read')) ? csa_sn_pdf_read($pdfurl, $bn0) : null;
-    if ($pr && !$aids && mb_strlen(trim((string) $text)) < 15) {   // only a PDF was sent: what Gemini read from it is the text
-        $facts = array();
-        foreach ($pr['facts'] as $f) {
-            $facts[] = $f['l'] . ': ' . $f['v'];
+    $pre    = (!empty($o['pre']['r']) && !empty($o['pre']['key']) && $o['pre']['key'] === md5((string) $text . '|' . implode(',', (array) $aids) . '|' . (int) ($o['pdf_aid'] ?? 0))) ? $o['pre'] : null;   // already read in the review step: no second AI cost
+    if (!$pre) {
+        $pre = sb_desk_notice_read($text, $aids, $o);
+        if (is_wp_error($pre)) {
+            return $pre;
         }
-        $text = trim((string) $text . "\n" . $pr['summary'] . "\n" . implode("\n", $facts));
     }
-    $r = csa_sn_ai_fill($text, $aids);
-    if (is_wp_error($r)) {
-        return $r;
-    }
+    $pr = $pre['pr'];
+    $r  = $pre['r'];
     $read_aids = array();
     if (!empty($o['pic_read']) && $aids) {   // the pictures were only to be read: they will not go on the page and are deleted at the end
         $read_aids = array_map('intval', $aids);
@@ -2333,6 +2429,7 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
         $gone[] = (int) $o['pdf_aid'];
     }
     $gone = array_unique(array_merge($gone, $read_aids));
+    sb_desk_pend_drop(array_merge($gone, (array) ($o['aids'] ?? array()), !empty($o['pdf_aid']) ? array((int) $o['pdf_aid']) : array(), $aids));
     foreach ($gone as $gid) {
         if ($gid && 'attachment' === get_post_type($gid)) {
             wp_delete_attachment($gid, true);
