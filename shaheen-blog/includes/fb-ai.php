@@ -624,6 +624,11 @@ function sb_page_fbmemory() {
             </tbody></table>
             <p class="description" style="margin:6px 0 0">ধন্যবাদ/মাশাআল্লাহ/ইমোজি কমেন্টে উত্তর লেখা হয় না; পেজ থেকে 👍 লাইক দেওয়া হয়, প্রতি পোস্টে সর্বোচ্চ ৫০টি। প্রশ্ন থাকলে উত্তর যায়। (ফেসবুকের API শুধু 👍 লাইক দিতে দেয়, ❤️/🤗 নয়।)</p>
         </details>
+        <?php $sk = (array) get_option('sb_fbai_skips', array()); if ($sk) { ?>
+        <details style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>🚫 যে কমেন্টে উত্তর লেখা হয়নি (কারণসহ) — <?php echo (int) count($sk); ?></b></summary>
+            <?php foreach (array_slice($sk, 0, 30) as $f) { echo '<p style="margin:6px 0;border-bottom:1px solid #eee;padding-bottom:4px"><span class="description">' . esc_html(wp_date('d M H:i', (int) $f['t'])) . ' · ' . esc_html((string) $f['from']) . '</span><br>' . esc_html((string) $f['q']) . '<br><b style="color:#92400e">কারণ:</b> ' . esc_html((string) $f['why']) . '</p>'; } ?>
+        </details>
+        <?php } ?>
         <?php $fl = (array) get_option('sb_fbai_flags', array()); if ($fl) { ?>
         <details style="background:#fff;border:1px solid #d1d5db;border-left:4px solid #dc2626;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>🚩 আপনার জন্য ফ্ল্যাগ (AI উত্তর দেয়নি) — <?php echo (int) count($fl); ?>টি</b></summary>
             <?php foreach (array_slice($fl, 0, 20) as $f) { echo '<p style="margin:6px 0;border-bottom:1px solid #eee;padding-bottom:4px"><span class="description">' . esc_html(wp_date('d M H:i', (int) $f['t'])) . ' · ' . esc_html((string) $f['from']) . '</span><br>' . esc_html((string) $f['q']) . '</p>'; } ?>
@@ -807,6 +812,13 @@ function sb_fbai_auto_log($q, $a, $r, $post, $cid, $from, $rid = '', $pid = '') 
     update_option('sb_fbai_recent', array_slice($rc, 0, 6), false);
 }
 
+/** Why a comment got no written reply (shown on the memory page so nothing is a mystery). */
+function sb_fbai_skiplog($msg, $name, $why) {
+    $l = (array) get_option('sb_fbai_skips', array());
+    array_unshift($l, array('t' => time(), 'q' => mb_substr((string) $msg, 0, 200), 'from' => mb_substr((string) $name, 0, 60), 'why' => mb_substr((string) $why, 0, 160)));
+    update_option('sb_fbai_skips', array_slice($l, 0, 40), false);
+}
+
 function sb_fbai_auto_run($force_page = '') {
     if (!(int) get_option('sb_fbai_auto_c', 0) && !(int) get_option('sb_fbai_auto_m', 0)) {
         return;
@@ -856,6 +868,7 @@ function sb_fbai_auto_run($force_page = '') {
                         }
                         if ($mine || '' === $msg) {
                             $done[$cid] = time();
+                            if ('' !== $msg) { sb_fbai_skiplog($msg, (string) ($cm['from']['name'] ?? ''), 'পেজ আগেই উত্তর দিয়েছে (বা আপনি নিজে দিয়েছেন) / উত্তর না দেওয়ার তালিকায় আছে'); }
                             continue;
                         }
                         if ($sent >= $max && '' === sb_fbai_social_reason($msg)) {
@@ -869,6 +882,7 @@ function sb_fbai_auto_run($force_page = '') {
                         $done[$cid] = time();
                         if (!empty($r['skip']) || '' === trim((string) ($r['reply'] ?? ''))) {
                             sb_fbai_day('skip');
+                            sb_fbai_skiplog($msg, (string) ($cm['from']['name'] ?? ''), (string) ($r['why'] ?? '') ?: 'AI উত্তর দেওয়ার দরকার মনে করেনি');
                             if (!empty($r['hold'])) {
                                 if (0 === strpos((string) $r['why'], 'অভিযোগ')) {
                                     sb_fbai_flag($msg, (string) ($cm['from']['name'] ?? ''), (string) $r['why'], (string) $post['id'], $cid);
