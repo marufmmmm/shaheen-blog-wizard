@@ -578,6 +578,54 @@ add_action('wp_ajax_sb_fbai_draft', function () {
     is_wp_error($r) ? wp_send_json_error($r->get_error_message()) : wp_send_json_success($r);
 });
 
+/** Read-only audit: the comments of the last N hours (toplevel) with every reply by the Page, so double / missing answers can be seen. Posts in chunks (offset) to stay inside the time limit. */
+add_action('wp_ajax_sb_fbai_audit', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $pid   = preg_replace('/\D/', '', (string) ($_POST['page'] ?? ''));
+    $tok   = function_exists('sb_fbin_token') ? sb_fbin_token($pid) : '';
+    $hours = max(1, min(72, (int) ($_POST['hours'] ?? 24)));
+    $off   = max(0, (int) ($_POST['offset'] ?? 0));
+    if ('' === $tok) {
+        wp_send_json_error('Missing page.');
+    }
+    $c = sb_share_cfg();
+    $p = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time,comments.filter(toplevel).limit(0).summary(true)', 'limit' => 100), $tok);
+    if (is_wp_error($p)) {
+        wp_send_json_error($p->get_error_message());
+    }
+    $posts = array_values(array_filter((array) ($p['data'] ?? array()), function ($x) {
+        return (int) ($x['comments']['summary']['total_count'] ?? 0) > 0 && strtotime((string) ($x['created_time'] ?? '')) > time() - 14 * DAY_IN_SECONDS;
+    }));
+    $since = time() - $hours * HOUR_IN_SECONDS;
+    $out   = array();
+    foreach (array_slice($posts, $off, 6) as $post) {
+        $after = '';
+        for ($i = 0; $i < 8; $i++) {
+            $a = array('fields' => 'id,message,from,created_time,comments.limit(25){id,message,from,created_time}', 'filter' => 'toplevel', 'order' => 'reverse_chronological', 'limit' => 100);
+            if ('' !== $after) { $a['after'] = $after; }
+            $cp = sb_share_graph($c, (string) $post['id'] . '/comments', $a, $tok);
+            if (is_wp_error($cp)) { break; }
+            $stop = false;
+            foreach ((array) ($cp['data'] ?? array()) as $cm) {
+                if (strtotime((string) ($cm['created_time'] ?? '')) < $since) { $stop = true; continue; }
+                $rep = array();
+                foreach ((array) ($cm['comments']['data'] ?? array()) as $rp) {
+                    if ((string) ($rp['from']['id'] ?? '') === $pid) {
+                        $rep[] = array('t' => (string) ($rp['created_time'] ?? ''), 'm' => mb_substr((string) ($rp['message'] ?? ''), 0, 200));
+                    }
+                }
+                $out[] = array('post' => (string) $post['id'], 'pt' => (string) ($post['created_time'] ?? ''), 'id' => (string) ($cm['id'] ?? ''), 't' => (string) ($cm['created_time'] ?? ''), 'by' => mb_substr((string) ($cm['from']['name'] ?? ''), 0, 30), 'q' => mb_substr((string) ($cm['message'] ?? ''), 0, 200), 'rep' => $rep, 'mine' => (string) ($cm['from']['id'] ?? '') === $pid);
+            }
+            $after = (string) ($cp['paging']['cursors']['after'] ?? '');
+            if ($stop || '' === $after || empty($cp['paging']['next'])) { break; }
+        }
+    }
+    wp_send_json_success(array('rows' => $out, 'posts_total' => count($posts), 'next' => ($off + 6 < count($posts)) ? $off + 6 : null));
+});
+
 /** The owner's verdict: ok (sent as drafted), edit (sent after changing / written by hand), bad (not ok). Every entry is kept (with the post link) in the memory page and feeds later drafts. */
 add_action('wp_ajax_sb_fbai_feedback', function () {
     check_ajax_referer('sb_admin', 'nonce');
