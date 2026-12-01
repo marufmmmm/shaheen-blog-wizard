@@ -1241,3 +1241,43 @@ add_action('wp_ajax_sb_fbai_hook', function () {
     }
     wp_send_json_error('?');
 });
+
+/** Read-only scan of the Messenger inbox for learning (nothing is sent, nothing is saved). Returns anonymous conversations: who spoke ("u" customer / "p" page), the words with phone numbers masked. Paged by cursor. */
+add_action('wp_ajax_sb_fbai_inbox_scan', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $pid = preg_replace('/\D/', '', (string) ($_POST['page'] ?? ''));
+    $tok = function_exists('sb_fbin_token') ? sb_fbin_token($pid) : '';
+    if ('' === $tok) {
+        wp_send_json_error('Missing page.');
+    }
+    $a = array('fields' => 'updated_time,messages.limit(14){message,from,created_time}', 'limit' => max(1, min(25, (int) ($_POST['n'] ?? 20))));
+    $after = preg_replace('/[^\w=\-]/', '', (string) ($_POST['after'] ?? ''));
+    if ('' !== $after) {
+        $a['after'] = $after;
+    }
+    $m = sb_share_graph(sb_share_cfg(), $pid . '/conversations', $a, $tok);
+    if (is_wp_error($m)) {
+        wp_send_json_error($m->get_error_message());
+    }
+    $out = array();
+    foreach ((array) ($m['data'] ?? array()) as $v) {
+        $rows = array_reverse((array) ($v['messages']['data'] ?? array()));   // oldest first
+        $c    = array();
+        foreach ($rows as $r) {
+            $t = trim((string) ($r['message'] ?? ''));
+            if ('' === $t) {
+                continue;
+            }
+            $t   = preg_replace('/(?:\+?88)?0?1[3-9][\d\s\-]{8,12}/u', '[ফোন]', $t);
+            $t   = preg_replace('/\d{6,}/', '[সংখ্যা]', $t);
+            $c[] = array('w' => ((string) ($r['from']['id'] ?? '') === $pid) ? 'p' : 'u', 't' => mb_substr($t, 0, 300), 'at' => (string) ($r['created_time'] ?? ''));
+        }
+        if ($c) {
+            $out[] = $c;
+        }
+    }
+    wp_send_json_success(array('conv' => $out, 'after' => (string) ($m['paging']['cursors']['after'] ?? ''), 'more' => !empty($m['paging']['next'])));
+});
