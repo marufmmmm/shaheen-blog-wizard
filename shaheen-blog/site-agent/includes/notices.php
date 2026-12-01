@@ -350,6 +350,33 @@ function csa_sn_arrange_blocks( $blocks, $hit ) {
 	$main  = array();
 	$phone = array();
 	$dl    = array();
+	// A class-wise result already gives every class its own, named download button. Extra loose file buttons (all just "PDF ডাউনলোড")
+	// would only duplicate them and confuse the reader, so they are never shown next to class tabs that carry their own files.
+	$class_files = false;
+	foreach ( (array) $blocks as $b ) {
+		if ( 'classes' === ( $b['t'] ?? '' ) ) {
+			foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
+				if ( '' !== trim( (string) ( $it['url'] ?? '' ) ) ) {
+					$class_files = true;
+				}
+			}
+		}
+	}
+	if ( $class_files ) {
+		$kept = array();
+		foreach ( (array) $blocks as $b ) {
+			if ( 'buttons' === ( $b['t'] ?? '' ) ) {
+				$b['items'] = array_values( array_filter( (array) ( $b['items'] ?? array() ), function ( $it ) {
+					return ! in_array( strtolower( (string) ( $it['kind'] ?? '' ) ), array( 'pdf', 'xls', 'doc' ), true );
+				} ) );
+				if ( ! $b['items'] ) {
+					continue;
+				}
+			}
+			$kept[] = $b;
+		}
+		$blocks = $kept;
+	}
 	foreach ( (array) $blocks as $b ) {
 		$has_pdf = false;
 		foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
