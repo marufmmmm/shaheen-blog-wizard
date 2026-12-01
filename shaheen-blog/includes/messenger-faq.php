@@ -47,7 +47,7 @@ function sb_mf_is_bulk($t) {
 }
 
 /** Branches named in the text, as [name, phones[]]. */
-function sb_mf_branches($msg) {
+function sb_mf_branches($msg, $byd = false) {
     $out = array();
     if (!function_exists('csa_br_list')) {
         return $out;
@@ -55,13 +55,15 @@ function sb_mf_branches($msg) {
     $low = mb_strtolower($msg);
     foreach (csa_br_list() as $b) {
         $n = mb_strtolower(trim(preg_replace('/\s*(শাখা|ক্যাম্পাস|ক্যাম্পাস-?[\d০-৯]*|branch|campus)\s*$/iu', '', trim(wp_strip_all_tags((string) ($b['name'] ?? ''))))));
-        if (mb_strlen($n) < 3 || false === mb_strpos($low, $n)) {
+        $dn = mb_strtolower(trim((string) ($b['district'] ?? '')));
+        $hit = (mb_strlen($n) >= 3 && false !== mb_strpos($low, $n)) || ($byd && mb_strlen($dn) >= 3 && false !== mb_strpos($low, $dn));
+        if (!$hit) {
             continue;
         }
         $ph = $b['phones'] ?? array();
         $ph = is_array($ph) ? array_values(array_filter($ph)) : array_filter(array(trim((string) $ph)));
         $type = (string) ($b['type'] ?? 'main');
-        $out[] = array('name' => trim(wp_strip_all_tags((string) $b['name'])) . ('islamic' === $type ? ' (ইসলামিক স্কুল)' : ('english' === $type ? ' (ইংলিশ ভার্সন)' : '')), 'phones' => $ph);
+        $out[] = array('name' => trim(wp_strip_all_tags((string) $b['name'])) . ('islamic' === $type ? ' (ইসলামিক স্কুল)' : ('english' === $type ? ' (ইংলিশ ভার্সন)' : '')), 'phones' => $ph, 'addr' => trim(wp_strip_all_tags((string) ($b['addr'] ?? ''))));
     }
     return array_slice($out, 0, 3);
 }
@@ -78,12 +80,12 @@ function sb_mf_rule($msg, $comment = false) {
 
     if (mb_strlen($m) < 45) {   // only greeting / thanks / dua
         $core = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\p{P}\p{S}]+/u', ' ', $low)));
-        $core = trim(preg_replace('/আসসালামু\s*আলাইকুম|assalamu\s*alaikum|assalamualaikum|asalamualaikum|ওয়ালাইকুম\s*আসসালাম|সালাম|salam|ধন্যবাদ|thanks|thank you|জাযাকাল্লাহ|জাজাকাল্লাহ|আলহামদুলিল্লাহ|মাশাআল্লাহ|আল্লাহ হাফেজ|দোয়া|ভাইয়া|আপু|ম্যাম|স্যার|sir|okay|ঠিক আছে|ইনশাআল্লাহ|আমিন/u', ' ', $core));
+        $core = trim(preg_replace('/আসসালামু\s*আলাইকুম|assalamu\s*alaikum|assalamualaikum|asalamualaikum|ওয়ালাইকুম\s*আসসালাম|সালাম|salam|ধন্যবাদ|thanks|thank you|জাযাকাল্লাহ|জাজাকাল্লাহ|আলহামদুলিল্লাহ|মাশাআল্লাহ|আল্লাহ হাফেজ|দোয়া|ভাইয়া|আপু|ম্যাম|স্যার|sir|okay|ঠিক আছে|ইনশাআল্লাহ|আমিন|hlw|hello|\\bhi\\b|hey|হ্যালো|হাই/u', ' ', $core));
         if (mb_strlen(trim($core)) < 3) {
             if ($comment) {
                 return array('skip' => true, 'why' => 'কমেন্ট থেকে আসা শুধু সালাম/ধন্যবাদ — উত্তর নয়', 'mark' => 'ℹ');
             }
-            if (preg_match('/ধন্যবাদ|thanks|thank you|জাযাকাল্লাহ|জাজাকাল্লাহ|দোয়া|আলহামদুলিল্লাহ/iu', $low)) {
+            if (preg_match('/ধন্যবাদ|thanks|thank you|জাযাকাল্লাহ|জাজাকাল্লাহ|দোয়া|আলহামদুলিল্লাহ|মাশাআল্লাহ|ইনশাআল্লাহ|আমিন/iu', $low)) {
                 return array('reply' => 'আপনাকেও ধন্যবাদ। শাহীন স্কুল ও ক্যাডেট কোচিংয়ের সাথে থাকার জন্য কৃতজ্ঞ। আল্লাহ হাফেজ।', 'mark' => 'ℹ', 'mode' => 'rule');
             }
             return array('reply' => 'ওয়ালাইকুম আসসালাম। শাহীন স্কুল ও ক্যাডেট কোচিংয়ে স্বাগতম। আপনি কী জানতে চান?', 'mark' => 'ℹ', 'mode' => 'rule');
@@ -99,6 +101,19 @@ function sb_mf_rule($msg, $comment = false) {
             $r .= ' অর্ডারের জন্য জানান: ১) কোন বই ২) আপনার নাম ৩) পূর্ণ ঠিকানা ৪) মোবাইল নম্বর, আর কোন কুরিয়ারে নিতে সুবিধা।';
         }
         return array('reply' => $r, 'mark' => '📚', 'mode' => 'rule');
+    }
+
+    $locw = (bool) preg_match('/আছে|\bache\b|কোথায়|kothay|ঠিকানা|address|শাখা|branch|এলাকা|জেলা/iu', $low);
+    if ($locw && !preg_match('/বই|boi\b|book|ভর্তি|vorti|বেতন|\bfee\b/iu', $low)) {
+        $hits = sb_mf_branches($m, true);
+        if ($hits) {
+            $lines = array();
+            foreach ($hits as $h) {
+                $lines[] = $h['name'] . ($h['addr'] ? ' — ' . $h['addr'] : '') . ' | মোবাইল: ' . ($h['phones'] ? implode(', ', $h['phones']) : '০১৬২২-২২২১১১');
+            }
+            return array('reply' => $pre . "জি, শাহীন স্কুল ও ক্যাডেট কোচিংয়ের শাখা রয়েছে:\n" . implode("\n", $lines) . "\nসব শাখা: https://shaheen.edu.bd/branch/", 'mark' => '🟢', 'mode' => 'rule');
+        }
+        return null;   // place not found by name: the AI reads the whole branch list
     }
 
     if (preg_match('/ক্যাডেট|cadet|কোচিং|coaching/iu', $low) && !preg_match('/ভর্তি|vorti|bhorti|admission|বেতন|ফি\b|খরচ|result|রেজাল্ট|ফলাফল/iu', $low)) {
