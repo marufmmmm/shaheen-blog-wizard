@@ -1170,6 +1170,85 @@ add_action( 'save_post_post', function ( $id, $post ) {
 	}
 }, 10, 2 );
 
+/** Result notice check: does every result table really become a dynamic (searchable) table? Returns a list of Bangla warnings; empty = all good. */
+function csa_sn_result_check( $d ) {
+	$w   = array();
+	$tbl = array();   // label => body
+	foreach ( (array) ( $d['blocks'] ?? array() ) as $b ) {
+		if ( 'classes' === ( $b['t'] ?? '' ) ) {
+			foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
+				$tbl[ trim( (string) ( $it['label'] ?? '' ) ) ?: 'শ্রেণি' ] = array( (string) ( $it['body'] ?? '' ), '' !== trim( (string) ( $it['url'] ?? '' ) ) );
+			}
+		} elseif ( 'table' === ( $b['t'] ?? '' ) ) {
+			$tbl[ trim( (string) ( $b['h'] ?? '' ) ) ?: 'টেবিল' ] = array( (string) ( $b['body'] ?? '' ), false );
+		}
+	}
+	if ( ! $tbl ) {
+		return array( 'কোনো ফলাফল-টেবিল নেই: শুধু ফাইল/ছবি থাকলে পাঠক নাম বা রোল দিয়ে খুঁজতে পারবে না।' );
+	}
+	foreach ( $tbl as $lb => $x ) {
+		$lines = csa_sn_lines( csa_sn_fix_pipes( $x[0] ) );
+		if ( count( $lines ) < 2 ) {
+			$w[] = $lb . ': টেবিলে সারি নেই' . ( $x[1] ? ' (শুধু ফাইল আছে, খোঁজার সুযোগ হবে না)' : '' ) . '।';
+			continue;
+		}
+		$nc = count( preg_split( '/\s*\|\s*/u', rtrim( $lines[0], ' |' ) ) );
+		if ( $nc < 2 ) {
+			$w[] = $lb . ': প্রথম লাইনে কলামের নাম "|" দিয়ে আলাদা নেই।';
+			continue;
+		}
+		$bad = 0;
+		$rolls = array();
+		foreach ( array_slice( $lines, 1 ) as $l ) {
+			$c = preg_split( '/\s*\|\s*/u', rtrim( $l, ' |' ) );
+			if ( count( $c ) !== $nc ) {
+				$bad++;
+			}
+			foreach ( $c as $v ) {
+				if ( preg_match( '/^[0-9০-৯]{3,}$/u', trim( $v ) ) ) {
+					$rolls[ strtr( trim( $v ), array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) ) ][] = 1;
+				}
+			}
+		}
+		if ( $bad ) {
+			$w[] = $lb . ': ' . csa_sn_bn( $bad ) . 'টি সারিতে ঘরের সংখ্যা কলামের সমান নয় (ঘর সরে যেতে পারে)।';
+		}
+		$dup = count( array_filter( $rolls, function ( $r ) { return count( $r ) > 1; } ) );
+		if ( $dup ) {
+			$w[] = $lb . ': ' . csa_sn_bn( $dup ) . 'টি সংখ্যা একাধিকবার এসেছে (রোল দুইবার কি না দেখুন)।';
+		}
+	}
+	return $w;
+}
+
+add_action( 'save_post_post', function ( $id, $post ) {
+	if ( ! isset( $_POST['sn_data'] ) || wp_is_post_revision( $id ) || ! csa_sn_is( $id ) ) {
+		return;
+	}
+	$d = csa_sn_get( $id );
+	if ( 'britti_result' !== ( $d['type'] ?? '' ) && 'result' !== ( $d['type'] ?? '' ) && false === strpos( (string) ( $d['type'] ?? '' ), 'result' ) ) {
+		return;
+	}
+	set_transient( 'csa_sn_warn_' . $id, array( 'w' => csa_sn_result_check( $d ), 'n' => 0 ), 300 );
+}, 30, 2 );
+
+add_action( 'admin_notices', function () {
+	$id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
+	if ( ! $id || ! ( $t = get_transient( 'csa_sn_warn_' . $id ) ) ) {
+		return;
+	}
+	delete_transient( 'csa_sn_warn_' . $id );
+	if ( empty( $t['w'] ) ) {
+		echo '<div class="notice notice-success is-dismissible"><p>✅ ফলাফল-টেবিল যাচাই: সব ক্লাসের টেবিল ঠিক আছে, পেজে নাম/রোল দিয়ে খোঁজা যাবে।</p></div>';
+		return;
+	}
+	echo '<div class="notice notice-warning"><p><b>⚠ ফলাফল-টেবিল যাচাই — প্রকাশের আগে এগুলো দেখুন:</b></p><ul style="list-style:disc;margin-left:20px">';
+	foreach ( $t['w'] as $m ) {
+		echo '<li>' . esc_html( $m ) . '</li>';
+	}
+	echo '</ul></div>';
+} );
+
 /** Fills the summary and the Google/SEO fields from the form when they are empty (no AI cost). */
 /** Written after Yoast / Rank Math have saved their own (empty) boxes, so the notice's values win. */
 add_action( 'wp_insert_post', function ( $id, $post ) {
