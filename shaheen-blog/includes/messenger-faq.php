@@ -323,7 +323,7 @@ function sb_mf_send_mail($manual = false) {
         $by[$e['mark']] = ($by[$e['mark']] ?? 0) + 1;
     }
     $h  = '<div style="font-family:Arial,sans-serif;font-size:14px"><h3>শাহীন মেসেঞ্জার সারাংশ — ' . esc_html(wp_date('d M Y, h:i A')) . '</h3>';
-    $h .= '<p>মোট ' . count($new) . 'টি কথোপকথন · 🤖 AI ' . $ai . 'টি · ⚙ নিয়ম ' . $rule . 'টি · মোট চার্জ ($০.০০৩৫ প্রতি উত্তর) $' . number_format($cost, 3) . '</p>';
+    $h .= '<p>মোট ' . count($new) . 'টি কথোপকথন · 🤖 AI ' . $ai . 'টি · ⚙ নিয়ম ' . $rule . 'টি · মোট চার্জ ($০.০০৩৫ প্রতি উত্তর) $' . number_format($cost, 4) . '</p>';
     $h .= '<p>' . implode(' · ', array_map(function ($k, $v) { return $k . ' ' . $v; }, array_keys($by), $by)) . '</p>';
     if ($new) {
         $h .= '<table cellpadding="6" style="border-collapse:collapse;width:100%" border="1"><tr style="background:#eee"><th>সময়</th><th>মার্ক</th><th>নাম</th><th>প্রশ্ন</th><th>উত্তর</th></tr>';
