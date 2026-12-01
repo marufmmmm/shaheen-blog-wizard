@@ -253,6 +253,18 @@ add_action('wp_ajax_sb_mf_ctl', function () {
     if ('mail' === $a) {
         wp_send_json_success(array('n' => sb_mf_send_mail(true)));
     }
+    if ('redo' === $a) {   // let messages that got no answer (AI unclear) be looked at again
+        $done = (array) get_option('sb_fbai_auto_done', array());
+        $n = 0;
+        foreach ((array) get_option('sb_mf_log', array()) as $mid => $e) {
+            if ('none' === $e['mode'] && isset($done[$mid]) && false === strpos((string) $e['why'], 'বিজ্ঞপ্তি')) {
+                unset($done[$mid]);
+                $n++;
+            }
+        }
+        update_option('sb_fbai_auto_done', $done, false);
+        wp_send_json_success($n);
+    }
     if ('log' === $a) {
         wp_send_json_success(array_values((array) get_option('sb_mf_log', array())));
     }
