@@ -21,7 +21,7 @@
 			return [
 				{ t: 'text', h: 'নোটিশ', body: '' },
 				{ t: 'cards', rows: t.cards.map(function (l) { return { l: l, v: '' }; }) },
-				{ t: 'list', h: 'বৃত্তি পরীক্ষার সিলেবাস', lines: '' },
+				{ t: 'text', h: 'বৃত্তি পরীক্ষার সিলেবাস', body: '' },
 				{ t: 'list', h: 'শর্তসমূহ', lines: '' },
 				{ t: 'note', body: '' },
 				{ t: 'image', ids: [], urls: [], cap: '' },
@@ -63,7 +63,7 @@
 		} else if (b.t === 'list') {
 			h += '<input data-p="h" value="' + esc(b.h) + '" placeholder="শিরোনাম (যেমন: শর্তসমূহ)"><textarea data-p="lines" rows="6" placeholder="প্রতি লাইনে একটা শর্ত। পুরো লেখা একসাথে পেস্ট করলেও প্রতি লাইন আলাদা শর্ত হবে।">' + esc(b.lines) + '</textarea>';
 		} else if (b.t === 'text') {
-			h += '<input data-p="h" value="' + esc(b.h) + '" placeholder="শিরোনাম"><textarea data-p="body" rows="5" placeholder="প্রতি লাইন একটা অনুচ্ছেদ">' + esc(b.body) + '</textarea>';
+			h += '<input data-p="h" value="' + esc(b.h) + '" placeholder="শিরোনাম"><textarea data-p="body" rows="5" placeholder="' + (/সিলেবাস/.test(b.h || '') ? 'সিলেবাস লিখুন — চাইলে প্রতি লাইনে একটা বিষয় (যেমন: বাংলা — ব্যাকরণ, রচনা), অথবা পুরোটা একটা অনুচ্ছেদে। যেভাবে লিখবেন পেজে সেভাবেই দেখাবে।' : 'প্রতি লাইন একটা অনুচ্ছেদ') + '">' + esc(b.body) + '</textarea>';
 		} else if (b.t === 'note') {
 			h += '<textarea data-p="body" rows="2" placeholder="যেমন: প্রশ্ন থাকলে ফেসবুক পোস্টে কমেন্ট করুন">' + esc(b.body) + '</textarea>';
 		} else if (b.t === 'image') {
