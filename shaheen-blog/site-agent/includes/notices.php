@@ -747,7 +747,15 @@ function csa_sn_render( $id ) {
 	$tl     = $types[ $d['type'] ?? '' ]['label'] ?? '';
 	$topic  = ( $d['topic'] ?? '' ) ?: ( $types[ $d['type'] ?? '' ]['topic'] ?? get_the_title( $id ) );
 	$branch = trim( (string) ( $d['branch'] ?? '' ) );
-	$hit    = csa_sn_branch_hit( array( $branch, $d['topic'] ?? '', get_the_title( $id ) ) );
+	$hit    = null;
+	if ( 1 === count( (array) ( $d['br'] ?? array() ) ) && function_exists( 'csa_br_list' ) ) {   // one branch picked from the list: that exact branch (even when two branches share a name)
+		foreach ( csa_br_list() as $bb ) {
+			if ( (int) $bb['id'] === (int) reset( $d['br'] ) ) {
+				$hit = $bb;
+			}
+		}
+	}
+	$hit    = $hit ?: csa_sn_branch_hit( array( $branch, $d['topic'] ?? '', get_the_title( $id ) ) );
 	if ( $hit ) {
 		$branch = trim( wp_strip_all_tags( (string) $hit['name'] ) );   // the branch page spells the name
 	} elseif ( '' !== $branch && ! preg_match( '/[\x{0980}-\x{09FF}]/u', $branch ) ) {

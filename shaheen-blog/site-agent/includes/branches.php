@@ -791,7 +791,10 @@ add_action( 'wp_ajax_csa_br_op', function () {
 function csa_br_for_notice() {
 	$o = array();
 	foreach ( csa_br_list() as $b ) {
-		$o[] = array( 'i' => (int) $b['id'], 'n' => wp_strip_all_tags( $b['name'] ), 's' => $b['district'] );
+		$ty   = $b['type'] ?? 'main';
+		$tl   = array( 'islamic' => 'ইসলামিক স্কুল', 'english' => 'ইংলিশ ভার্সন' )[ $ty ] ?? '';
+		$nm   = wp_strip_all_tags( $b['name'] );
+		$o[]  = array( 'i' => (int) $b['id'], 'n' => '' !== $tl ? $tl . '-' . $nm : $nm, 's' => trim( $b['district'] . ' ' . $tl ), 'b' => $nm, 't' => $ty );
 	}
 	return $o;
 }
