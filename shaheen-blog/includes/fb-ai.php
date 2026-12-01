@@ -478,7 +478,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '') {
         return array('skip' => true, 'why' => $why);
     }
     $c   = sb_share_cfg();
-    $ctx = ($dm || '' === $post) ? array('caption' => '', 'media' => '', 'kind' => 'text', 'url' => '') : sb_fbai_post_ctx($c, $tok, $post);
+    $ctx = '' === $post ? array('caption' => '', 'media' => '', 'kind' => 'text', 'url' => '') : sb_fbai_post_ctx($c, $tok, $post);
     $br  = sb_fbai_branches_for($msg . ' ' . $ctx['caption']);
     list($good, $bad) = sb_fbai_refs_for($msg);
     $recent = array_slice((array) get_option('sb_fbai_recent', array()), 0, 10);
@@ -533,7 +533,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '') {
     if ('' !== $hist) {
         $u .= "\n--- এই চ্যাটের আগের কথা (পুরোনো থেকে নতুন; কথার ধারা ঠিক রাখো, যা আগেই বলা হয়েছে তা আবার বলবে না, গ্রাহকের ছোট জবাব আগের প্রশ্নের সাথে মিলিয়ে বোঝো) ---\n" . $hist . "\n";
     }
-    $u .= "\n=== " . ($dm ? 'মেসেঞ্জারে ইনবক্স মেসেজ (সৌজন্য সম্ভাষণ দিয়ে শুরু করা যায়; পোস্টের প্রসঙ্গ নেই)' : 'কমেন্ট') . " ===\n" . $msg . "\n\nশুধু JSON দাও।";
+    $u .= "\n=== " . ($dm ? ('' !== $post ? 'মেসেঞ্জারে ইনবক্স মেসেজ (এই গ্রাহক উপরের পোস্টে কমেন্ট করার পর ইনবক্সে এসেছেন; পোস্টের বিষয়ের সাথে মিলিয়ে উত্তর দাও)' : 'মেসেঞ্জারে ইনবক্স মেসেজ (সৌজন্য সম্ভাষণ দিয়ে শুরু করা যায়; পোস্টের প্রসঙ্গ নেই)') : 'কমেন্ট') . " ===\n" . $msg . "\n\nশুধু JSON দাও।";
 
     $key = sb_fbai_pick_model();
     $res = csa_claude(array(array('role' => 'user', 'content' => $u)), sb_fbai_system(), array('task' => 'chat', 'model_key' => $key, 'max_tokens' => 700, 'feature' => 'fb_reply'));
@@ -1161,6 +1161,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                     $reply = '';
                     $mode  = 'none';
                     $why   = '';
+                    $cost  = null;
                     if (is_array($rule) && !empty($rule['skip'])) {
                         $why = (string) $rule['why'];
                     } elseif (is_array($rule)) {
@@ -1170,7 +1171,11 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                     } elseif ($comment && !in_array($mark, array('🟢', '📚', '📞'), true)) {
                         $why = 'কমেন্ট থেকে আসা, লিড-পর্যায়ের নয়';
                     } else {
-                        $r = sb_fbai_compose($tok, '', mb_substr($msg, 0, 1000), 'message', $hist_txt);
+                        if (sb_mf_cost_today() >= (float) get_option('sb_mf_cap', 1.0)) {
+                            sb_mf_log($mid, $name, $msg, '', 'none', $mark, $comment, false, 'দৈনিক AI খরচের সীমা পূর্ণ');
+                            continue;
+                        }
+                        $r = sb_fbai_compose($tok, sb_mf_post_for($name), mb_substr($msg, 0, 1000), 'message', $hist_txt);
                         if (is_wp_error($r)) {
                             $err = $r->get_error_message();
                             continue;
@@ -1186,6 +1191,17 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         } else {
                             $reply = sb_mf_salam_fix($msg, (string) $r['reply']);
                             $mode  = 'ai';
+                            $cost  = SB_MF_AI_COST;
+                            $fx    = sb_mf_facts_ok($reply);
+                            if ('' !== $fx) {
+                                $why = 'তথ্য যাচাইয়ে আটকেছে: ' . $fx; $reply = ''; $mark = '⚠';
+                            } else {
+                                list($okc, $wc) = sb_mf_check($msg, $hist_txt, $reply);
+                                $cost += SB_MF_CHECK_COST;
+                                if (!$okc) {
+                                    $why = 'যাচাইকারী আটকেছে: ' . $wc; $reply = ''; $mark = '⚠';
+                                }
+                            }
                         }
                     }
                     if ('' !== $reply) {   // never say the same thing twice in a row
@@ -1199,12 +1215,12 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         }
                     }
                     if ('' === $reply) {
-                        sb_mf_log($mid, $name, $msg, '', 'none', $mark, $comment, false, $why);
+                        sb_mf_log($mid, $name, $msg, '', 'none', $mark, $comment, false, $why, $cost);
                         $done[$mid] = time();
                         continue;
                     }
                     if (!$send) {
-                        sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, false, 'খসড়া');   // draft mode: nothing is sent, nothing marked done
+                        sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, false, 'খসড়া', $cost);   // draft mode: nothing is sent, nothing marked done
                         continue;
                     }
                     $w = sb_fbpub_call($c, $pid . '/messages', array('recipient' => wp_json_encode(array('id' => $uid)), 'message' => wp_json_encode(array('text' => $reply)), 'messaging_type' => 'RESPONSE'), $tok);
@@ -1215,7 +1231,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                     $done[$mid] = time();
                     $sent++;
                     sb_fbai_day('msg');
-                    sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, true);
+                    sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, true, '', $cost);
                     if ('ai' === $mode) {
                         sb_fbai_auto_log('[মেসেঞ্জার] ' . $msg, $reply, array('model' => $r['model'] ?? ''), '', $mid, $name);
                     }

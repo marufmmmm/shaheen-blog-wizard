@@ -8,6 +8,7 @@ if (!defined('ABSPATH')) {
 }
 
 const SB_MF_AI_COST = 0.005;
+const SB_MF_CHECK_COST = 0.001;
 
 function sb_mf_digits($s) {
     return strtr((string) $s, array('০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9'));
@@ -197,6 +198,82 @@ function sb_mf_fallback($msg) {
     return '';
 }
 
+/** The post this person commented on (from our own comment-reply log, last 7 days), so a chat that started from a comment keeps its context. */
+function sb_mf_post_for($name) {
+    if ('' === trim((string) $name)) {
+        return '';
+    }
+    foreach (array_reverse((array) get_option('sb_fbai_refs', array())) as $r) {
+        if (($r['from'] ?? '') === $name && !empty($r['post']) && (int) ($r['t'] ?? 0) > time() - 7 * DAY_IN_SECONDS && 0 !== strpos((string) ($r['q'] ?? ''), '[মেসেঞ্জার]')) {
+            return (string) $r['post'];
+        }
+    }
+    return '';
+}
+
+function sb_mf_cost_today() {
+    $t = 0.0;
+    $day = wp_date('Y-m-d');
+    foreach ((array) get_option('sb_mf_log', array()) as $e) {
+        if (wp_date('Y-m-d', (int) ($e['u'] ?? 0)) === $day) {
+            $t += (float) ($e['cost'] ?? 0);
+        }
+    }
+    return $t;
+}
+
+/** Free fact check: every link must be on our own sites and every phone number one we know. */
+function sb_mf_facts_ok($reply) {
+    preg_match_all('~https?://[^\s]+~u', (string) $reply, $m);
+    foreach ($m[0] as $u) {
+        $h = (string) wp_parse_url(rtrim($u, '।.,)'), PHP_URL_HOST);
+        if (!preg_match('/(^|\.)shaheen\.edu\.bd$/i', $h)) {
+            return 'অচেনা লিংক: ' . $h;
+        }
+    }
+    $known = array('01622222111', '01334933300', '01722435155', '01752323984');
+    if (function_exists('csa_br_list')) {
+        foreach (csa_br_list() as $b) {
+            $ph = $b['phones'] ?? array();
+            foreach ((array) $ph as $x) {
+                $known[] = preg_replace('/\D/', '', sb_mf_digits((string) $x));
+            }
+        }
+    }
+    $d = preg_replace('/[\s\-]/', '', sb_mf_digits((string) $reply));
+    preg_match_all('/01[3-9]\d{8,9}/', $d, $pm);
+    foreach ($pm[0] as $n) {
+        $ok = false;
+        foreach ($known as $k) {
+            if ('' !== $k && (false !== strpos($k, $n) || false !== strpos($n, $k))) { $ok = true; break; }
+        }
+        if (!$ok) {
+            return 'অচেনা নম্বর';
+        }
+    }
+    return '';
+}
+
+/** Second AI (cheap) judges whether the draft answers THIS question in the flow of the chat. Returns [ok, why]. Fails open if the check itself breaks. */
+function sb_mf_check($msg, $hist, $reply) {
+    if (!function_exists('csa_claude')) {
+        return array(true, '');
+    }
+    $u = ('' !== $hist ? "চ্যাটের আগের কথা:\n" . $hist . "\n\n" : '') . "গ্রাহকের নতুন মেসেজ: " . $msg . "\n\nপেজের খসড়া উত্তর: " . $reply . "\n\nযাচাই করো: (১) উত্তরটা কি এই মেসেজের সাথে সরাসরি সম্পর্কিত? (২) আগের কথার ধারা ঠিক আছে? অকারণ বা ভিন্ন বিষয়ের প্রশ্ন, বা গ্রাহক যা জানতে চাননি এমন কথা নেই? (৩) ইসলামিক স্কুল/ইংলিশ ভার্সন/সাধারণ শাখা গুলিয়ে যায়নি? শুধু JSON: {\"ok\":true বা false,\"why\":\"এক বাক্যে কারণ\"}";
+    $res = csa_claude(array(array('role' => 'user', 'content' => $u)), 'তুমি কঠোর যাচাইকারী। শুধু JSON দাও।', array('task' => 'chat', 'model_key' => 'gpt-terra', 'max_tokens' => 120, 'feature' => 'fb_check'));
+    if (is_wp_error($res)) {
+        return array(true, '');
+    }
+    $t = '';
+    foreach ((array) ($res['content'] ?? array()) as $b) {
+        $t .= (string) ($b['text'] ?? '');
+    }
+    if (preg_match('/\{.*\}/su', $t, $m) && is_array($j = json_decode($m[0], true)) && isset($j['ok'])) {
+        return array((bool) $j['ok'], (string) ($j['why'] ?? ''));
+    }
+    return array(true, '');
+}
+
 /** Prefix a salam when the customer did not give one. */
 function sb_mf_salam_fix($msg, $reply) {
     if (sb_mf_has_salam($msg) || preg_match('/^\s*(আসসালামু|ওয়ালাইকুম)/u', $reply)) {
@@ -206,11 +283,11 @@ function sb_mf_salam_fix($msg, $reply) {
 }
 
 /** One log entry per Messenger message id (re-runs update it). mode: rule | ai | none. */
-function sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, $sent, $why = '') {
+function sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, $sent, $why = '', $cost = null) {
     $l = get_option('sb_mf_log', array());
     $l = is_array($l) ? $l : array();
     $l[$mid] = array('t' => (int) ($l[$mid]['t'] ?? time()), 'u' => time(), 'name' => mb_substr((string) $name, 0, 60), 'q' => mb_substr((string) $msg, 0, 500), 'a' => mb_substr((string) $reply, 0, 900),
-        'mode' => $mode, 'mark' => $mark, 'c' => $comment ? 1 : 0, 'sent' => $sent ? 1 : 0, 'cost' => 'ai' === $mode ? SB_MF_AI_COST : 0, 'why' => mb_substr((string) $why, 0, 120));
+        'mode' => $mode, 'mark' => $mark, 'c' => $comment ? 1 : 0, 'sent' => $sent ? 1 : 0, 'cost' => null !== $cost ? (float) $cost : ('ai' === $mode ? SB_MF_AI_COST : 0), 'why' => mb_substr((string) $why, 0, 120));
     uasort($l, function ($a, $b) { return $b['t'] <=> $a['t']; });
     update_option('sb_mf_log', array_slice($l, 0, 400, true), false);
 }
