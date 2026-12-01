@@ -416,7 +416,9 @@ function csa_sn_arrange_blocks( $blocks, $hit ) {
 	}
 	$main = array_merge( $main, $dl );
 	$bp = csa_sn_branch_phones( $hit );
-	if ( $bp ) {
+	if ( $phone && '1' === (string) ( $phone[0]['own'] ?? '' ) && ( '' !== trim( (string) ( $phone[0]['nums'] ?? '' ) ) || '' !== trim( (string) ( $phone[0]['addr'] ?? '' ) ) ) ) {
+		$phone = array( $phone[0] );   // the editor typed the address / numbers: they are shown exactly as typed
+	} elseif ( $bp ) {
 		$phone = array( array( 't' => 'phones', 'h' => ( $phone[0]['h'] ?? '' ) ?: 'বিস্তারিত জানতে যোগাযোগ করুন:', 'nums' => implode( "\n", $bp ), 'addr' => (string) ( $hit['addr'] ?? '' ) ) );
 	} elseif ( count( $phone ) > 1 ) {
 		$phone = array( $phone[0] );
@@ -1054,7 +1056,7 @@ function csa_sn_clean_blocks( $in ) {
 				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'items' => $ci );
 				break;
 			case 'phones':
-				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'nums' => sanitize_textarea_field( $b['nums'] ?? '' ) );
+				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'nums' => sanitize_textarea_field( $b['nums'] ?? '' ), 'addr' => sanitize_text_field( $b['addr'] ?? '' ), 'own' => ( '1' === (string) ( $b['own'] ?? '' ) ) ? '1' : '' );
 				break;
 			case 'gform':
 				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'url' => esc_url_raw( $b['url'] ?? '' ), 'height' => max( 400, min( 3000, (int) ( $b['height'] ?? 900 ) ) ) );
