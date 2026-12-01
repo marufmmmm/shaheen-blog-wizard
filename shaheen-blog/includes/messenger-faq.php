@@ -104,7 +104,7 @@ function sb_mf_rule($msg, $comment = false) {
     }
 
     $locw = (bool) preg_match('/আছে|\bache\b|কোথায়|kothay|ঠিকানা|address|শাখা|branch|এলাকা|জেলা/iu', $low);
-    if ($locw && !preg_match('/বই|boi\b|book|ভর্তি|vorti|বেতন|\bfee\b/iu', $low)) {
+    if ($locw && !preg_match('/বই|boi\b|book|ভর্তি|vorti|বেতন|\bfee\b|রেজাল্ট|result|ফলাফল|কখন|kobe|kokhon|বৃত্তি|britti|পরীক্ষা/iu', $low)) {
         $hits = sb_mf_branches($m, true);
         if ($hits) {
             $lines = array();
@@ -136,6 +136,14 @@ function sb_mf_rule($msg, $comment = false) {
         return array('reply' => 'ধন্যবাদ, আপনার তথ্য পেয়েছি। আমাদের প্রতিনিধি শীঘ্রই যোগাযোগ করবেন।', 'mark' => '📚', 'mode' => 'rule');
     }
     return null;
+}
+
+/** Safe answer when the AI gave nothing for a where-is-the-branch question. */
+function sb_mf_fallback($msg) {
+    if (preg_match('/আছে|\bache\b|কোথায়|kothay|ঠিকানা|address|শাখা|branch|যোগাযোগ|jogajog/iu', (string) $msg)) {
+        return 'আসসালামু আলাইকুম। আপনার নিকটবর্তী শাখা দেখতে: https://shaheen.edu.bd/branch/ । সরাসরি জানতে হটলাইন: ০১৬২২-২২২১১১';
+    }
+    return '';
 }
 
 /** Prefix a salam when the customer did not give one. */

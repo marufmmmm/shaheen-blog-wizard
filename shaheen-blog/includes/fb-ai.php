@@ -1156,6 +1156,9 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                             $why = (string) ($r['why'] ?? 'AI উত্তর দেয়নি');
                             if (!empty($r['hold'])) {
                                 $mark = '⚠';
+                            } elseif (empty($r['skip']) && '' !== ($fb = sb_mf_fallback($msg))) {
+                                $reply = $fb;
+                                $mode  = 'rule';
                             }
                         } else {
                             $reply = sb_mf_salam_fix($msg, (string) $r['reply']);
