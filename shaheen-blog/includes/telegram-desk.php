@@ -362,7 +362,7 @@ function sb_desk_template($type) {
         'niyog' => "Branch: (e.g. Madaripur)\nJob and year: (e.g. Assistant Teacher, 2027)\nLast date to apply: (date and time)\nWritten test date and time: \nTest place (address): \nRules: (one per line)\nGoogle Form link: \nFacebook post link: ",
         'niyog_result' => "Branch: (e.g. Madaripur)\nResult PDF or Drive link: \nViva date and time: \nWhat to do next: \nImportant notes: (one per line)",
         'britti' => "Title: (e.g. Scholarship Exam 2027)\nLast date to apply: \nExam date: \nExam time: \nExam place: \nSyllabus or circular PDF link: \nApply link: \nRules: (one per line)",
-        'britti_result' => "Title: \nResult PDF or link: \nResult date: \nScholarship amount: \nImportant notes: ",
+        'britti_result' => "Title: \nBranch: (e.g. Naogaon Islamic School)\nResult PDF or link: \nResult date: \nScholarship amount: \nAddress: (optional, shown as typed)\nPhone: (optional, shown as typed)\nImportant notes: ",
         'form' => "Title: \nLast date to apply: \nForm link (a Google Form shows inside the page): \nRules: ",
     );
     return isset($t[$type]) ? "<code>" . esc_html($t[$type]) . "</code>" . $tail : "<code>" . esc_html("Title: \nBranch (if any): \nMain facts and dates: \nRules: (one per line)\nApply or form link: \nPDF download link: ") . "</code>" . $tail;
@@ -2423,10 +2423,20 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
     if (!empty($o['soc'])) {
         $blocks[] = array('t' => 'social', 'h' => 'আমাদের সাথে থাকুন', 'h' => 'আমাদের সাথে থাকুন', 'ids' => array_values((array) $o['soc']));
     }
-    if ($ph) {
+    // Only what the editor typed in the message itself counts as "typed by hand" (not numbers read from a poster or PDF).
+    $dg1    = function ($x) { return preg_replace('/\D+/', '', strtr((string) $x, array('০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9'))); };
+    $txt_dg = $dg1($text);
+    $own_ph = array_values(array_filter(array_map('trim', (array) ($r['phones'] ?? array())), function ($n) use ($dg1, $txt_dg) { $q = $dg1($n); return strlen($q) >= 6 && false !== strpos($txt_dg, $q); }));
+    $own_ad = trim((string) ($r['address'] ?? ''));
+    if ('' !== $own_ad && false === mb_stripos((string) $text, mb_substr($own_ad, 0, 12))) {
+        $own_ad = '';
+    }
+    if ($own_ph || '' !== $own_ad) {
+        $blocks[] = array('t' => 'phones', 'h' => 'বিস্তারিত জানতে যোগাযোগ করুন:', 'nums' => implode("\n", $own_ph ?: $ph), 'addr' => $own_ad, 'own' => '1');   // typed by hand: shown exactly as typed
+    } elseif ($ph) {
         $blocks[] = array('t' => 'phones', 'h' => 'বিস্তারিত জানতে যোগাযোগ করুন:', 'nums' => implode("\n", $ph));   // contact box last
     }
-    $d = csa_sn_clean(array('type' => $type, 'branch' => $r['branch'] ?? '', 'topic' => $r['topic'] ?? '', 'year' => $r['year'] ?? '', 'expiry' => $r['expiry'] ?? '', 'summary' => $r['summary'] ?? '', 'blocks' => $blocks));
+    $d = csa_sn_clean(array('type' => $type, 'branch' => $r['branch'] ?? '', 'br' => $hit && !empty($hit['id']) ? array((int) $hit['id']) : array(), 'topic' => $r['topic'] ?? '', 'year' => $r['year'] ?? '', 'expiry' => $r['expiry'] ?? '', 'summary' => $r['summary'] ?? '', 'blocks' => $blocks));
     $s = csa_sn_sum_run($d);
     if (!is_wp_error($s)) {
         foreach (array('summary', 'seo_t', 'seo_d', 'seo_k', 'slug') as $k) {
@@ -2450,6 +2460,9 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
     update_post_meta($id, '_sn_type', $d['type']);
     update_post_meta($id, '_sn_branch', $d['branch']);
     update_post_meta($id, '_sn_expiry', $d['expiry']);
+    foreach ((array) ($d['br'] ?? array()) as $bid1) {
+        add_post_meta($id, '_sn_br', (int) $bid1);
+    }
     $tm = term_exists('নোটিশ', 'category') ?: wp_insert_term('নোটিশ', 'category');
     if (!is_wp_error($tm)) {
         wp_set_post_categories($id, array((int) (is_array($tm) ? $tm['term_id'] : $tm)));
@@ -2517,6 +2530,10 @@ function sb_desk_notice($text, $aids, $status = 'publish', $o = array()) {
             if (!$c1['ok']) { $bad[] = '• ' . esc_html($c1['msg']); }
         }
         $chk = $bad ? "\n\n⚠️ <b>Check found:</b>\n" . implode("\n", $bad) . "\nOpen the page editor to fix." : "\n\n✅ Checked: SEO, tables, files and cards all look fine.";
+    }
+    if (function_exists('csa_sn_result_check') && 'britti_result' === ($d['type'] ?? '')) {   // result tables: are they real, searchable tables?
+        $rw = csa_sn_result_check($d);
+        $chk .= $rw ? "\n\n⚠️ <b>Result table check:</b>\n" . implode("\n", array_map(function ($m) { return '• ' . esc_html($m); }, $rw)) : "\n✅ Result tables: every class is a proper searchable table.";
     }
     $url = 'publish' === $status ? get_permalink($id) : admin_url('post.php?post=' . $id . '&action=edit');
     return array('id' => $id, 'url' => $url, 'msg' => ('publish' === $status ? '✅ Notice published' : '📝 Notice saved as a draft (not published)') . ":\n<b>" . esc_html($title) . "</b>\n" . esc_url($url) . ($d['expiry'] ? "\nDeadline: " . esc_html($d['expiry']) : '') . "\n\n💡 The AI can misread things, so please double-check dates and numbers." . $chk);
