@@ -72,7 +72,7 @@ function sb_mf_branches($msg, $byd = false) {
  * Fixed answers. Returns null (let the AI answer), array('skip'=>true,...) (stay silent) or array('reply','mark','mode'=>'rule').
  * $comment: the chat was started by a comment — only lead-level questions are answered there.
  */
-function sb_mf_rule($msg, $comment = false) {
+function sb_mf_rule($msg, $comment = false, $hl = array()) {
     $m   = trim((string) $msg);
     $low = mb_strtolower($m);
     $d   = sb_mf_digits($low);
@@ -89,6 +89,37 @@ function sb_mf_rule($msg, $comment = false) {
                 return array('reply' => 'আপনাকেও ধন্যবাদ। শাহীন স্কুল ও ক্যাডেট কোচিংয়ের সাথে থাকার জন্য কৃতজ্ঞ। আল্লাহ হাফেজ।', 'mark' => 'ℹ', 'mode' => 'rule');
             }
             return array('reply' => 'ওয়ালাইকুম আসসালাম। শাহীন স্কুল ও ক্যাডেট কোচিংয়ে স্বাগতম। আপনি কী জানতে চান?', 'mark' => 'ℹ', 'mode' => 'rule');
+        }
+    }
+
+    // continuity: we asked for order details earlier in this chat -> collect them step by step
+    $asked = false; $cust = '';
+    foreach ($hl as $x) {
+        if ('P' === $x[0] && false !== mb_strpos($x[1], 'অর্ডারের জন্য জানান')) { $asked = true; $cust = ''; }
+        elseif ($asked && 'C' === $x[0]) { $cust .= ' ' . $x[1]; }
+    }
+    if ($asked && !$comment && '' !== trim($cust)) {
+        $dd = preg_replace('/[\s\-]/', '', sb_mf_digits($cust));
+        $miss = array();
+        if (!preg_match('/(?<!\d)01[3-9]\d{8}(?!\d)/', $dd)) { $miss[] = 'মোবাইল নম্বর'; }
+        if (!preg_match('/ঠিকানা|বাড়ি|রোড|গ্রাম|থানা|উপজেলা|জেলা|পোস্ট|মহল্লা|এলাকা|road|house|village|thana/iu', $cust) && mb_strlen($cust) < 60) { $miss[] = 'পূর্ণ ঠিকানা'; }
+        if (!preg_match('/কুরিয়ার|সুন্দরবন|পাঠাও|রেডএক্স|স্টেডফাস্ট|পেপারফ্লাই|sundarban|redx|steadfast|paperfly|pathao|courier/iu', $cust)) { $miss[] = 'কোন কুরিয়ারে নিতে সুবিধা'; }
+        if ($miss) {
+            return array('reply' => 'ধন্যবাদ। অর্ডারের জন্য এখনো জানাতে হবে: ' . implode(', ', $miss) . '।', 'mark' => '📚', 'mode' => 'rule');
+        }
+        return array('reply' => 'ধন্যবাদ, আপনার অর্ডারের তথ্য পেয়েছি। আমাদের প্রতিনিধি শীঘ্রই যোগাযোগ করে অর্ডার নিশ্চিত করবেন।', 'mark' => '📚', 'mode' => 'rule');
+    }
+    // continuity: we asked for a branch (admission / fee) and the customer just named it
+    if (!$comment && $hl) {
+        $lastp = '';
+        foreach (array_reverse($hl) as $x) { if ('P' === $x[0]) { $lastp = $x[1]; break; } }
+        if ('' !== $lastp && false !== mb_strpos($lastp, 'কোন শাখা সম্পর্কে জানতে চান') && mb_strlen($m) < 60) {
+            $hits = sb_mf_branches($m, true);
+            if ($hits) {
+                $lines = array();
+                foreach ($hits as $h) { $lines[] = $h['name'] . ' শাখার মোবাইল: ' . ($h['phones'] ? implode(', ', $h['phones']) : '০১৬২২-২২২১১১'); }
+                return array('reply' => "ভর্তি ও বেতনের তথ্য শাখাভেদে আলাদা।\n" . implode("\n", $lines) . "\nদয়া করে শাখায় যোগাযোগ করুন।", 'mark' => '🟢', 'mode' => 'rule');
+            }
         }
     }
 

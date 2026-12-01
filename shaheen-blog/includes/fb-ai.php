@@ -452,7 +452,7 @@ function sb_fbai_notice_ctx($text, $caption = '') {
     return "\n--- ওয়েবসাইটে প্রকাশিত নোটিশ/ফলাফল (এখানে যা আছে তা-ই সত্য; যে শাখার নোটিশ এখানে আছে তার ফল প্রকাশিত, লিংক দাও; যা এখানে নেই তা অনুমান করবে না। শ্রেণির প্রশ্নে শুধু নোটিশের \"শ্রেণি\" লাইনে যা আছে তা-ই বলো; মেধাস্থানের শব্দ (প্রথম, চতুর্থ, পঞ্চম…) কখনো শ্রেণি নয়) ---\n" . implode("\n", $rows);
 }
 
-function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
+function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '') {
     if (!function_exists('csa_claude')) {
         return new WP_Error('sb_fbai', 'AI engine (Site Agent) is not loaded.');
     }
@@ -518,6 +518,9 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment') {
         }
     }
     $u .= "\n--- এই উত্তরের গড়ন (মানতে হবে) ---\n" . sb_fbai_shape() . "\nরেফারেন্স উত্তর শুধু তথ্যের জন্য; তার বাক্য বা কাঠামো নকল করবে না। কাছাকাছি প্রশ্নেও শব্দ ও বাক্যগঠন নতুন হবে।\n";
+    if ('' !== $hist) {
+        $u .= "\n--- এই চ্যাটের আগের কথা (পুরোনো থেকে নতুন; কথার ধারা ঠিক রাখো, যা আগেই বলা হয়েছে তা আবার বলবে না, গ্রাহকের ছোট জবাব আগের প্রশ্নের সাথে মিলিয়ে বোঝো) ---\n" . $hist . "\n";
+    }
     $u .= "\n=== " . ($dm ? 'মেসেঞ্জারে ইনবক্স মেসেজ (সৌজন্য সম্ভাষণ দিয়ে শুরু করা যায়; পোস্টের প্রসঙ্গ নেই)' : 'কমেন্ট') . " ===\n" . $msg . "\n\nশুধু JSON দাও।";
 
     $key = sb_fbai_pick_model();
@@ -1133,8 +1136,16 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                             $comment = true;
                         }
                     }
+                    $hl = array();
+                    foreach (array_reverse((array) ($v['messages']['data'] ?? array())) as $mm) {
+                        $t1 = trim((string) ($mm['message'] ?? ''));
+                        if ('' !== $t1) {
+                            $hl[] = array((string) ($mm['from']['id'] ?? '') === $pid ? 'P' : 'C', $t1);
+                        }
+                    }
+                    $hist_txt = implode("\n", array_map(function ($x) { return ('P' === $x[0] ? 'পেজ: ' : 'গ্রাহক: ') . mb_substr($x[1], 0, 300); }, array_slice($hl, 0, -1)));
                     $mark  = sb_mf_mark($msg);
-                    $rule  = sb_mf_rule($msg, $comment);
+                    $rule  = sb_mf_rule($msg, $comment, $hl);
                     $reply = '';
                     $mode  = 'none';
                     $why   = '';
@@ -1147,7 +1158,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                     } elseif ($comment && !in_array($mark, array('🟢', '📚', '📞'), true)) {
                         $why = 'কমেন্ট থেকে আসা, লিড-পর্যায়ের নয়';
                     } else {
-                        $r = sb_fbai_compose($tok, '', mb_substr($msg, 0, 1000), 'message');
+                        $r = sb_fbai_compose($tok, '', mb_substr($msg, 0, 1000), 'message', $hist_txt);
                         if (is_wp_error($r)) {
                             $err = $r->get_error_message();
                             continue;
@@ -1163,6 +1174,16 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         } else {
                             $reply = sb_mf_salam_fix($msg, (string) $r['reply']);
                             $mode  = 'ai';
+                        }
+                    }
+                    if ('' !== $reply) {   // never say the same thing twice in a row
+                        foreach (array_reverse($hl) as $x) {
+                            if ('P' === $x[0]) {
+                                if (mb_substr(trim($x[1]), 0, 60) === mb_substr(trim($reply), 0, 60)) {
+                                    $why = 'এই কথা আগেই বলা হয়েছে'; $reply = '';
+                                }
+                                break;
+                            }
                         }
                     }
                     if ('' === $reply) {
