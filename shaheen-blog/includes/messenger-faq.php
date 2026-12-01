@@ -323,12 +323,12 @@ function sb_mf_send_mail($manual = false) {
         $by[$e['mark']] = ($by[$e['mark']] ?? 0) + 1;
     }
     $h  = '<div style="font-family:Arial,sans-serif;font-size:14px"><h3>শাহীন মেসেঞ্জার সারাংশ — ' . esc_html(wp_date('d M Y, h:i A')) . '</h3>';
-    $h .= '<p>মোট ' . count($new) . 'টি কথোপকথন · 🤖 AI ' . $ai . 'টি · ⚙ নিয়ম ' . $rule . 'টি · মোট চার্জ ($০.০০৩৫ প্রতি উত্তর) $' . number_format($cost, 4) . '</p>';
+    $h .= '<p>মোট ' . count($new) . 'টি কথোপকথন · 🤖 AI-চিহ্নিত উত্তর ' . ($ai + $rule) . 'টি (এর মধ্যে নিয়মে ' . $rule . 'টি) · মোট চার্জ ($০.০০৩৫ প্রতি উত্তর) $' . number_format($cost, 4) . '</p>';
     $h .= '<p>' . implode(' · ', array_map(function ($k, $v) { return $k . ' ' . $v; }, array_keys($by), $by)) . '</p>';
     if ($new) {
         $h .= '<table cellpadding="6" style="border-collapse:collapse;width:100%" border="1"><tr style="background:#eee"><th>সময়</th><th>মার্ক</th><th>নাম</th><th>প্রশ্ন</th><th>উত্তর</th></tr>';
         foreach ($new as $e) {
-            $st = $e['sent'] ? ('ai' === $e['mode'] ? '🤖' : '⚙') : '⏸ পাঠানো হয়নি' . ($e['why'] ? ' (' . $e['why'] . ')' : '');
+            $st = $e['sent'] ? ('🤖 AI · $' . number_format((float) $e['cost'], 4)) : '⏸ পাঠানো হয়নি' . ($e['why'] ? ' (' . $e['why'] . ')' : '');
             $h .= '<tr><td>' . esc_html(wp_date('d M H:i', (int) $e['t'])) . '</td><td style="font-size:18px">' . esc_html($e['mark']) . ($e['c'] ? ' 💬' : '') . '</td><td>' . esc_html($e['name']) . '</td><td>' . nl2br(esc_html($e['q'])) . '</td><td>' . $st . '<br>' . nl2br(esc_html($e['a'])) . '</td></tr>';
         }
         $h .= '</table><p>🟢 ভর্তি/ক্যাডেট আগ্রহ · 📚 বই · 📞 বাল্ক (কল করে চার্জ জানান) · ⚠ অভিযোগ/দেখা দরকার · ℹ অন্যান্য · 💬 কমেন্ট থেকে শুরু</p>';
