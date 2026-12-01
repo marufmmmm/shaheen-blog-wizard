@@ -300,8 +300,30 @@ function csa_sn_branch_hit( $texts ) {
 		return mb_strtolower( trim( preg_replace( '/\s*(শাখা|ক্যাম্পাস|ক্যাম্পাস-?[\d০-৯]*|branch|campus)\s*$/iu', '', trim( wp_strip_all_tags( (string) $s ) ) ) ) );
 	};
 	$list = csa_br_list();
+	// One town can have two branches with the same name (e.g. নওগাঁ: a general branch and an Islamic school). When the text says
+	// "ইসলামিক স্কুল" / "ইংলিশ ভার্সন", only branches of that kind are looked at, so the Islamic notice never lands on the general branch.
+	$all  = mb_strtolower( implode( ' ', array_map( function ( $x ) { return wp_strip_all_tags( (string) $x ); }, (array) $texts ) ) );
+	$want = '';
+	if ( preg_match( '/ইসলামিক|ইসলামী|islamic|মাদ্রাসা/u', $all ) ) {
+		$want = 'islamic';
+	} elseif ( preg_match( '/ইংলিশ\s*ভার্সন|english\s*version/u', $all ) ) {
+		$want = 'english';
+	}
+	if ( $want ) {
+		$typed = array_values( array_filter( $list, function ( $b ) use ( $want ) {
+			return $want === ( $b['type'] ?? 'main' );
+		} ) );
+		if ( $typed ) {
+			$list = $typed;
+		} else {
+			$want = '';
+		}
+	}
 	foreach ( (array) $texts as $t ) {
 		$t = $strip( $t );
+		if ( $want ) {   // drop the kind words, keep the place name
+			$t = trim( preg_replace( '/\s+/u', ' ', preg_replace( '/ইসলামিক|ইসলামী|islamic|ইংলিশ\s*ভার্সন|english\s*version|স্কুল|school|[-–—,]/iu', ' ', $t ) ) );
+		}
 		if ( mb_strlen( $t ) < 3 || ! preg_match( '/[\x{0980}-\x{09FF}]/u', $t ) ) {
 			continue;   // English or empty: the AI's Bangla spelling is tried instead
 		}
@@ -329,8 +351,8 @@ function csa_sn_branch_hit( $texts ) {
 		if ( 1 === count( $dist ) ) {
 			return $dist[0];
 		}
-		$main = array_values( array_filter( $dist ?: $part, function ( $b ) {
-			return 'main' === ( $b['type'] ?? 'main' );
+		$main = array_values( array_filter( $dist ?: $part, function ( $b ) use ( $want ) {
+			return ( $want ?: 'main' ) === ( $b['type'] ?? 'main' );
 		} ) );
 		if ( 1 === count( $main ) ) {
 			return $main[0];
@@ -488,6 +510,22 @@ function csa_sn_lines( $s ) {
 	return array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', (string) $s ) ), 'strlen' ) );
 }
 
+/** A table body where the cell separator "|" turned into a danda ("নাম। ৩৫৩৪। ১ম। স্কুল।") goes back to "নাম | ৩৫৩৪ | ১ম | স্কুল". Lines that already use " | " are left alone. */
+function csa_sn_fix_pipes( $body ) {
+	$out = array();
+	foreach ( preg_split( '/\r\n|\r|\n/', (string) $body ) as $l ) {
+		if ( false === strpos( $l, '|' ) && substr_count( $l, '।' ) >= 2 ) {
+			$cells = array_map( 'trim', explode( '।', $l ) );
+			while ( $cells && '' === end( $cells ) ) {
+				array_pop( $cells );
+			}
+			$l = implode( ' | ', $cells );
+		}
+		$out[] = rtrim( $l );
+	}
+	return implode( "\n", $out );
+}
+
 function csa_sn_get( $id ) {
 	$d = get_post_meta( $id, '_sn', true );
 	return is_array( $d ) ? $d : array();
@@ -501,7 +539,7 @@ function csa_sn_expired( $id ) {
 /** A result table: search box, a real table on wide screens and one card per row on phones (the first columns shown first). Returns '' when there are no rows. */
 function csa_sn_table_html( $body, $head_html = '', $sub = '' ) {
 	$rows = array();
-	foreach ( csa_sn_lines( $body ) as $l ) {
+	foreach ( csa_sn_lines( csa_sn_fix_pipes( $body ) ) as $l ) {
 		$cells = preg_split( '/\s*\|\s*/u', $l );   // a blank cell ("a | | b") and a trailing pipe must not shift the columns
 		if ( $cells && '' === end( $cells ) ) {
 			array_pop( $cells );
@@ -719,7 +757,17 @@ function csa_sn_render( $id ) {
 	$yr     = ! empty( $d['year'] ) ? '<span class="sn-yr">' . esc_html( $d['year'] ) . '</span>' : '';
 	$st     = get_post_meta( $id, '_sn_expiry', true ) ? '<span class="sn-st' . ( $exp ? ' x' : '' ) . '">' . ( $exp ? 'আবেদনের মেয়াদ শেষ' : 'চলমান' ) . '</span>' : '';
 	// Same look as the branch page: school name, then the branch name big (as the branch page spells it), then what the notice is.
-	$head   = $branch ? '<div class="sn-bt">🏫 ' . esc_html( $branch ) . '</div>' : '<div class="sn-bt sn-bt2">' . esc_html( get_the_title( $id ) ) . '</div>';
+	$icon   = '🏫';
+	if ( $hit && 'main' !== ( $hit['type'] ?? 'main' ) && function_exists( 'csa_br_opts' ) ) {   // Islamic school / English Version: its own school name and icon, not "শাহীন স্কুল এন্ড ক্যাডেট কোচিং"
+		$bt = csa_br_opts()['types'][ $hit['type'] ] ?? array();
+		if ( ! empty( $bt['kicker'] ) ) {
+			$brand = trim( rtrim( trim( (string) $bt['kicker'] ), ':' ) );
+		}
+		if ( ! empty( $bt['icon'] ) ) {
+			$icon = $bt['icon'];
+		}
+	}
+	$head   = $branch ? '<div class="sn-bt">' . $icon . ' ' . esc_html( $branch ) . '</div>' : '<div class="sn-bt sn-bt2">' . esc_html( get_the_title( $id ) ) . '</div>';
 	$bn     = '<div class="sn-bn">' . ( $brand ? '<div class="sn-brand">' . esc_html( $brand ) . '</div>' : '' ) . $head . '<div class="sn-chips"><span class="sn-sub">' . esc_html( $tl ?: $topic ) . '</span>' . $yr . $st . '</div>' . $pub . '</div>';
 	$main   = '';
 	$blocks = csa_sn_arrange_blocks( (array) ( $d['blocks'] ?? array() ), $hit );
@@ -996,12 +1044,12 @@ function csa_sn_clean_blocks( $in ) {
 				$out[] = array( 't' => $t, 'items' => $it );
 				break;
 			case 'table':
-				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'body' => sanitize_textarea_field( $b['body'] ?? '' ) );
+				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'body' => csa_sn_fix_pipes( sanitize_textarea_field( $b['body'] ?? '' ) ) );
 				break;
 			case 'classes':
 				$ci = array();
 				foreach ( (array) ( $b['items'] ?? array() ) as $x ) {
-					$ci[] = array( 'label' => sanitize_text_field( $x['label'] ?? '' ), 'body' => sanitize_textarea_field( $x['body'] ?? '' ), 'url' => esc_url_raw( $x['url'] ?? '' ), 'kind' => sanitize_key( $x['kind'] ?? '' ) );
+					$ci[] = array( 'label' => sanitize_text_field( $x['label'] ?? '' ), 'body' => csa_sn_fix_pipes( sanitize_textarea_field( $x['body'] ?? '' ) ), 'url' => esc_url_raw( $x['url'] ?? '' ), 'kind' => sanitize_key( $x['kind'] ?? '' ) );
 				}
 				$out[] = array( 't' => $t, 'h' => sanitize_text_field( $b['h'] ?? '' ), 'items' => $ci );
 				break;
