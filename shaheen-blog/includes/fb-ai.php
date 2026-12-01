@@ -1103,7 +1103,9 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
             }
         }
         if ((int) get_option('sb_fbai_auto_m', 0) && $sent < $max) {
-            $m = sb_share_graph($c, $pid . '/conversations', array('fields' => 'id,updated_time,participants,messages.limit(3){id,message,from,created_time}', 'limit' => 10), $tok);
+            $m = sb_share_graph($c, $pid . '/conversations', array('fields' => 'id,updated_time,participants,messages.limit(6){id,message,from,created_time}', 'limit' => 25), $tok);
+            $send   = (int) get_option('sb_mf_send', 0);
+            $msince = (int) get_option('sb_mf_since', $since);
             if (is_wp_error($m)) {
                 $err = 'মেসেজ: ' . $m->get_error_message();
             } else {
@@ -1112,31 +1114,75 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                     $mid  = (string) ($last['id'] ?? '');
                     $uid  = (string) ($last['from']['id'] ?? '');
                     $ts   = strtotime((string) ($last['created_time'] ?? ''));
-                    if ('' === $mid || isset($done[$mid]) || $uid === $pid || '' === $uid || !$ts || $ts < $since || time() - $ts > 82800 || $sent >= $max) {
-                        continue;
+                    if ('' === $mid || isset($done[$mid]) || $uid === $pid || '' === $uid || !$ts || $ts < $msince || time() - $ts > 82800 || $sent >= $max) {
+                        continue;   // last message is the Page's (staff / Meta preset) or already handled: stay silent
                     }
                     $msg = trim((string) ($last['message'] ?? ''));
-                    $done[$mid] = time();
                     if ('' === $msg) {
+                        $done[$mid] = time();
                         continue;   // sticker / attachment only
                     }
-                    $r = sb_fbai_compose($tok, '', mb_substr($msg, 0, 1000), 'message');
-                    if (is_wp_error($r)) {
-                        unset($done[$mid]);
-                        $err = $r->get_error_message();
+                    if (time() - $ts < 90) {
+                        $more = true;   // wait a moment so a preset / staff answer can land first, then look again
                         continue;
                     }
-                    if (!empty($r['skip']) || '' === trim((string) ($r['reply'] ?? ''))) {
+                    $name    = (string) ($last['from']['name'] ?? '');
+                    $comment = false;
+                    foreach ((array) ($v['messages']['data'] ?? array()) as $mm) {
+                        if (preg_match('/created this chat because|commented on|কমেন্ট/iu', (string) ($mm['message'] ?? '')) && (string) ($mm['from']['id'] ?? '') !== $uid) {
+                            $comment = true;
+                        }
+                    }
+                    $mark  = sb_mf_mark($msg);
+                    $rule  = sb_mf_rule($msg, $comment);
+                    $reply = '';
+                    $mode  = 'none';
+                    $why   = '';
+                    if (is_array($rule) && !empty($rule['skip'])) {
+                        $why = (string) $rule['why'];
+                    } elseif (is_array($rule)) {
+                        $reply = (string) $rule['reply'];
+                        $mark  = (string) $rule['mark'];
+                        $mode  = 'rule';
+                    } elseif ($comment && !in_array($mark, array('🟢', '📚', '📞'), true)) {
+                        $why = 'কমেন্ট থেকে আসা, লিড-পর্যায়ের নয়';
+                    } else {
+                        $r = sb_fbai_compose($tok, '', mb_substr($msg, 0, 1000), 'message');
+                        if (is_wp_error($r)) {
+                            $err = $r->get_error_message();
+                            continue;
+                        }
+                        if (!empty($r['skip']) || '' === trim((string) ($r['reply'] ?? ''))) {
+                            $why = (string) ($r['why'] ?? 'AI উত্তর দেয়নি');
+                            if (!empty($r['hold'])) {
+                                $mark = '⚠';
+                            }
+                        } else {
+                            $reply = sb_mf_salam_fix($msg, (string) $r['reply']);
+                            $mode  = 'ai';
+                        }
+                    }
+                    if ('' === $reply) {
+                        sb_mf_log($mid, $name, $msg, '', 'none', $mark, $comment, false, $why);
+                        $done[$mid] = time();
                         continue;
                     }
-                    $w = sb_fbpub_call($c, $pid . '/messages', array('recipient' => wp_json_encode(array('id' => $uid)), 'message' => wp_json_encode(array('text' => $r['reply'])), 'messaging_type' => 'RESPONSE'), $tok);
+                    if (!$send) {
+                        sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, false, 'খসড়া');   // draft mode: nothing is sent, nothing marked done
+                        continue;
+                    }
+                    $w = sb_fbpub_call($c, $pid . '/messages', array('recipient' => wp_json_encode(array('id' => $uid)), 'message' => wp_json_encode(array('text' => $reply)), 'messaging_type' => 'RESPONSE'), $tok);
                     if (is_wp_error($w)) {
                         $err = 'মেসেজ পাঠানো: ' . $w->get_error_message();
                         continue;
                     }
+                    $done[$mid] = time();
                     $sent++;
                     sb_fbai_day('msg');
-                    sb_fbai_auto_log('[মেসেঞ্জার] ' . $msg, (string) $r['reply'], array('model' => $r['model'] ?? ''), '', $mid, (string) ($last['from']['name'] ?? ''));
+                    sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, true);
+                    if ('ai' === $mode) {
+                        sb_fbai_auto_log('[মেসেঞ্জার] ' . $msg, $reply, array('model' => $r['model'] ?? ''), '', $mid, $name);
+                    }
                 }
             }
         }

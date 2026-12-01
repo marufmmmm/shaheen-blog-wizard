@@ -1,0 +1,237 @@
+<?php
+/**
+ * Messenger FAQ rules + lead log + twice-daily lead mail (v3.10.239).
+ * Rule answers cost nothing (mode "rule"); everything else goes to the AI (mode "ai", ~0.005 USD estimated).
+ */
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+const SB_MF_AI_COST = 0.005;
+
+function sb_mf_digits($s) {
+    return strtr((string) $s, array('০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9'));
+}
+
+function sb_mf_has_salam($t) {
+    return (bool) preg_match('/সালাম|assalam|asalam|salam|আসসালামু|slm|\bslm\b/iu', (string) $t);
+}
+
+/** Mark for a customer message: 🟢 admission/cadet, 📚 book, 📞 bulk, ⚠ complaint, ℹ other. */
+function sb_mf_mark($t) {
+    $d = sb_mf_digits($t);
+    if (function_exists('sb_fbai_hold_reason') && '' !== sb_fbai_hold_reason($t)) {
+        return '⚠';
+    }
+    if (sb_mf_is_bulk($t)) {
+        return '📞';
+    }
+    if (preg_match('/বই|boi\b|book|বুক|স্টোর|store/iu', $t)) {
+        return '📚';
+    }
+    if (preg_match('/ভর্তি|vorti|bhorti|admission|ক্যাডেট|cadet|কোচিং|coaching|বেতন|খরচ|\bfee\b|বৃত্তি|britti|scholarship/iu', $t)) {
+        return '🟢';
+    }
+    return 'ℹ';
+}
+
+function sb_mf_is_bulk($t) {
+    $d = sb_mf_digits($t);
+    if (preg_match('/বাল্ক|পাইকারি|bulk|wholesale/iu', $t)) {
+        return true;
+    }
+    if (preg_match('/বই|boi|book/iu', $t) && (preg_match('/(?<!\d)([4-9]|\d{2,})\s*(টি|টা|পিস|copy|কপি|টি করে)?\s*(বই|boi|book)/iu', $d) || preg_match('/(?<!\d)([2-9]|\d{2,})\s*সেট/u', $d))) {
+        return true;
+    }
+    return false;
+}
+
+/** Branches named in the text, as [name, phones[]]. */
+function sb_mf_branches($msg) {
+    $out = array();
+    if (!function_exists('csa_br_list')) {
+        return $out;
+    }
+    $low = mb_strtolower($msg);
+    foreach (csa_br_list() as $b) {
+        $n = mb_strtolower(trim(preg_replace('/\s*(শাখা|ক্যাম্পাস|ক্যাম্পাস-?[\d০-৯]*|branch|campus)\s*$/iu', '', trim(wp_strip_all_tags((string) ($b['name'] ?? ''))))));
+        if (mb_strlen($n) < 3 || false === mb_strpos($low, $n)) {
+            continue;
+        }
+        $ph = $b['phones'] ?? array();
+        $ph = is_array($ph) ? array_values(array_filter($ph)) : array_filter(array(trim((string) $ph)));
+        $type = (string) ($b['type'] ?? 'main');
+        $out[] = array('name' => trim(wp_strip_all_tags((string) $b['name'])) . ('islamic' === $type ? ' (ইসলামিক স্কুল)' : ('english' === $type ? ' (ইংলিশ ভার্সন)' : '')), 'phones' => $ph);
+    }
+    return array_slice($out, 0, 3);
+}
+
+/**
+ * Fixed answers. Returns null (let the AI answer), array('skip'=>true,...) (stay silent) or array('reply','mark','mode'=>'rule').
+ * $comment: the chat was started by a comment — only lead-level questions are answered there.
+ */
+function sb_mf_rule($msg, $comment = false) {
+    $m   = trim((string) $msg);
+    $low = mb_strtolower($m);
+    $d   = sb_mf_digits($low);
+    $pre = sb_mf_has_salam($m) ? '' : 'আসসালামু আলাইকুম। ';
+
+    if (mb_strlen($m) < 45) {   // only greeting / thanks / dua
+        $core = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\p{P}\p{S}]+/u', ' ', $low)));
+        $core = trim(preg_replace('/আসসালামু\s*আলাইকুম|assalamu\s*alaikum|assalamualaikum|asalamualaikum|ওয়ালাইকুম\s*আসসালাম|সালাম|salam|ধন্যবাদ|thanks|thank you|জাযাকাল্লাহ|জাজাকাল্লাহ|আলহামদুলিল্লাহ|মাশাআল্লাহ|আল্লাহ হাফেজ|দোয়া|ভাইয়া|আপু|ম্যাম|স্যার|sir|okay|ঠিক আছে|ইনশাআল্লাহ|আমিন/u', ' ', $core));
+        if (mb_strlen(trim($core)) < 3) {
+            if ($comment) {
+                return array('skip' => true, 'why' => 'কমেন্ট থেকে আসা শুধু সালাম/ধন্যবাদ — উত্তর নয়', 'mark' => 'ℹ');
+            }
+            if (preg_match('/ধন্যবাদ|thanks|thank you|জাযাকাল্লাহ|জাজাকাল্লাহ|দোয়া|আলহামদুলিল্লাহ/iu', $low)) {
+                return array('reply' => 'আপনাকেও ধন্যবাদ। শাহীন স্কুল ও ক্যাডেট কোচিংয়ের সাথে থাকার জন্য কৃতজ্ঞ। আল্লাহ হাফেজ।', 'mark' => 'ℹ', 'mode' => 'rule');
+            }
+            return array('reply' => 'ওয়ালাইকুম আসসালাম। শাহীন স্কুল ও ক্যাডেট কোচিংয়ে স্বাগতম। আপনি কী জানতে চান?', 'mark' => 'ℹ', 'mode' => 'rule');
+        }
+    }
+
+    if (preg_match('/বই|boi\b|book|বুক|স্টোর|store/iu', $low)) {
+        if (sb_mf_is_bulk($m)) {
+            return array('reply' => $pre . 'বেশি পরিমাণের অর্ডারে ডেলিভারি চার্জ কল করে জানানো হবে। আপনার নাম, মোবাইল নম্বর এবং কোন বই কতটি লাগবে জানালে আমাদের প্রতিনিধি যোগাযোগ করবেন।', 'mark' => '📞', 'mode' => 'rule');
+        }
+        $r = $pre . 'বইগুলোর নাম ও দাম আমাদের অনলাইন স্টোরে পাবেন: https://store.shaheen.edu.bd । ক্যাশ অন ডেলিভারি — কুরিয়ার চার্জ ঢাকার ভেতরে ৮০ টাকা, ঢাকার বাইরে ১২০ টাকা।';
+        if (preg_match('/কিন|অর্ডার|order|নিব|নিতে|চাই|পেতে|\bchai\b|nite|nibo/iu', $low)) {
+            $r .= ' অর্ডারের জন্য জানান: ১) কোন বই ২) আপনার নাম ৩) পূর্ণ ঠিকানা ৪) মোবাইল নম্বর, আর কোন কুরিয়ারে নিতে সুবিধা।';
+        }
+        return array('reply' => $r, 'mark' => '📚', 'mode' => 'rule');
+    }
+
+    if (preg_match('/ক্যাডেট|cadet|কোচিং|coaching/iu', $low) && !preg_match('/ভর্তি|vorti|bhorti|admission|বেতন|ফি\b|খরচ|result|রেজাল্ট|ফলাফল/iu', $low)) {
+        return array('reply' => $pre . 'আমাদের অনলাইন ক্যাডেট কোচিংয়ে প্রি-ক্যাডেট (ক্লাস ৫) ও ক্যাডেট (ক্লাস ৬) ব্যাচ রয়েছে। বিস্তারিত দেখুন: https://shaheen.edu.bd/cadet-online/ । আপনার প্রশ্ন বা জানার থাকলে হোয়াটসঅ্যাপ করুন: ০১৩৩৪-৯৩৩৩০০ / ০১৭২২-৪৩৫১৫৫', 'mark' => '🟢', 'mode' => 'rule');
+    }
+
+    if (preg_match('/ভর্তি|vorti|bhorti|admission|বেতন|বেতনের|\bfee\b|ফি\b|খরচ|beton|kharoch/iu', $low)) {
+        $hits = sb_mf_branches($m);
+        if ($hits) {
+            $lines = array();
+            foreach ($hits as $h) {
+                $lines[] = $h['name'] . ' শাখার মোবাইল: ' . ($h['phones'] ? implode(', ', $h['phones']) : '০১৬২২-২২২১১১');
+            }
+            return array('reply' => $pre . "ভর্তি ও বেতনের তথ্য শাখাভেদে আলাদা।\n" . implode("\n", $lines) . "\nদয়া করে শাখায় যোগাযোগ করুন।", 'mark' => '🟢', 'mode' => 'rule');
+        }
+        return array('reply' => $pre . 'ভর্তি ও বেতনের তথ্য শাখাভেদে আলাদা। কোন শাখা সম্পর্কে জানতে চান, জানালে সেই শাখার মোবাইল নম্বর দিয়ে দেবো। অথবা আপনার নিকটবর্তী শাখা দেখুন: https://shaheen.edu.bd/branch/', 'mark' => '🟢', 'mode' => 'rule');
+    }
+
+    if (!$comment && preg_match('/(?<!\d)01[3-9]\d{8}(?!\d)/', preg_replace('/[\s\-]/', '', $d))) {   // customer left a number
+        return array('reply' => 'ধন্যবাদ, আপনার তথ্য পেয়েছি। আমাদের প্রতিনিধি শীঘ্রই যোগাযোগ করবেন।', 'mark' => '📚', 'mode' => 'rule');
+    }
+    return null;
+}
+
+/** Prefix a salam when the customer did not give one. */
+function sb_mf_salam_fix($msg, $reply) {
+    if (sb_mf_has_salam($msg) || preg_match('/^\s*(আসসালামু|ওয়ালাইকুম)/u', $reply)) {
+        return $reply;
+    }
+    return 'আসসালামু আলাইকুম। ' . $reply;
+}
+
+/** One log entry per Messenger message id (re-runs update it). mode: rule | ai | none. */
+function sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, $sent, $why = '') {
+    $l = get_option('sb_mf_log', array());
+    $l = is_array($l) ? $l : array();
+    $l[$mid] = array('t' => (int) ($l[$mid]['t'] ?? time()), 'u' => time(), 'name' => mb_substr((string) $name, 0, 60), 'q' => mb_substr((string) $msg, 0, 500), 'a' => mb_substr((string) $reply, 0, 900),
+        'mode' => $mode, 'mark' => $mark, 'c' => $comment ? 1 : 0, 'sent' => $sent ? 1 : 0, 'cost' => 'ai' === $mode ? SB_MF_AI_COST : 0, 'why' => mb_substr((string) $why, 0, 120));
+    uasort($l, function ($a, $b) { return $b['t'] <=> $a['t']; });
+    update_option('sb_mf_log', array_slice($l, 0, 400, true), false);
+}
+
+function sb_mf_next_time() {
+    $tz  = new DateTimeZone('Asia/Dhaka');
+    $now = new DateTime('now', $tz);
+    foreach (array(9, 18) as $h) {
+        $d = (clone $now)->setTime($h, 0, 0);
+        if ($d > $now) {
+            return $d->getTimestamp();
+        }
+    }
+    return (clone $now)->modify('+1 day')->setTime(9, 0, 0)->getTimestamp();
+}
+
+add_action('init', function () {
+    if (!wp_next_scheduled('sb_mf_mail')) {
+        wp_schedule_single_event(sb_mf_next_time(), 'sb_mf_mail');
+    }
+});
+add_action('sb_mf_mail', 'sb_mf_send_mail');
+
+function sb_mf_send_mail($manual = false) {
+    $l    = (array) get_option('sb_mf_log', array());
+    $last = (int) get_option('sb_mf_mail_last', 0);
+    $new  = array_filter($l, function ($e) use ($last) { return (int) $e['u'] > $last; });
+    uasort($new, function ($a, $b) { return $a['t'] <=> $b['t']; });
+    $ai = 0; $rule = 0; $cost = 0.0; $by = array();
+    foreach ($new as $e) {
+        'ai' === $e['mode'] ? $ai++ : ('rule' === $e['mode'] ? $rule++ : 0);
+        $cost += (float) $e['cost'];
+        $by[$e['mark']] = ($by[$e['mark']] ?? 0) + 1;
+    }
+    $h  = '<div style="font-family:Arial,sans-serif;font-size:14px"><h3>শাহীন মেসেঞ্জার সারাংশ — ' . esc_html(wp_date('d M Y, h:i A')) . '</h3>';
+    $h .= '<p>মোট ' . count($new) . 'টি কথোপকথন · 🤖 AI ' . $ai . 'টি · ⚙ নিয়ম ' . $rule . 'টি · আনুমানিক AI খরচ $' . number_format($cost, 3) . '</p>';
+    $h .= '<p>' . implode(' · ', array_map(function ($k, $v) { return $k . ' ' . $v; }, array_keys($by), $by)) . '</p>';
+    if ($new) {
+        $h .= '<table cellpadding="6" style="border-collapse:collapse;width:100%" border="1"><tr style="background:#eee"><th>সময়</th><th>মার্ক</th><th>নাম</th><th>প্রশ্ন</th><th>উত্তর</th></tr>';
+        foreach ($new as $e) {
+            $st = $e['sent'] ? ('ai' === $e['mode'] ? '🤖' : '⚙') : '⏸ পাঠানো হয়নি' . ($e['why'] ? ' (' . $e['why'] . ')' : '');
+            $h .= '<tr><td>' . esc_html(wp_date('d M H:i', (int) $e['t'])) . '</td><td style="font-size:18px">' . esc_html($e['mark']) . ($e['c'] ? ' 💬' : '') . '</td><td>' . esc_html($e['name']) . '</td><td>' . nl2br(esc_html($e['q'])) . '</td><td>' . $st . '<br>' . nl2br(esc_html($e['a'])) . '</td></tr>';
+        }
+        $h .= '</table><p>🟢 ভর্তি/ক্যাডেট আগ্রহ · 📚 বই · 📞 বাল্ক (কল করে চার্জ জানান) · ⚠ অভিযোগ/দেখা দরকার · ℹ অন্যান্য · 💬 কমেন্ট থেকে শুরু</p>';
+    } else {
+        $h .= '<p>এই সময়ে নতুন কোনো মেসেজ নেই।</p>';
+    }
+    $h .= '</div>';
+    wp_mail('corporate@shaheen.edu.bd', 'শাহীন মেসেঞ্জার লিড সারাংশ — ' . wp_date('d M, h:i A'), $h, array('Content-Type: text/html; charset=UTF-8'));
+    update_option('sb_mf_mail_last', time(), false);
+    if (!$manual) {
+        wp_schedule_single_event(sb_mf_next_time(), 'sb_mf_mail');
+    }
+    return count($new);
+}
+
+/** Admin helpers: set send mode, run now, mail now, view log. */
+add_action('wp_ajax_sb_mf_ctl', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $a = sanitize_key((string) ($_POST['do'] ?? ''));
+    if ('send' === $a) {
+        update_option('sb_mf_send', (int) ($_POST['v'] ?? 0) ? 1 : 0, false);
+        if ((int) ($_POST['v'] ?? 0)) {
+            update_option('sb_mf_since', time() - 82000, false);   // answer the last ~23 h of messages once
+            update_option('sb_fbai_auto_m', 1, false);
+            if (function_exists('sb_fbai_auto_schedule')) {
+                sb_fbai_auto_schedule();
+            }
+        }
+        wp_send_json_success(array('send' => (int) get_option('sb_mf_send', 0)));
+    }
+    if ('draft' === $a) {   // run in draft mode: auto_m must be on for the loop to look at messages
+        update_option('sb_mf_send', 0, false);
+        update_option('sb_mf_since', time() - 82000, false);
+        update_option('sb_fbai_auto_m', 1, false);
+        wp_send_json_success('draft mode on');
+    }
+    if ('off' === $a) {
+        update_option('sb_fbai_auto_m', 0, false);
+        update_option('sb_mf_send', 0, false);
+        wp_send_json_success('off');
+    }
+    if ('run' === $a) {
+        delete_transient('sb_fbai_auto_lock');
+        sb_fbai_auto_run('', true);
+        wp_send_json_success((array) get_option('sb_fbai_auto_last', array()));
+    }
+    if ('mail' === $a) {
+        wp_send_json_success(array('n' => sb_mf_send_mail(true)));
+    }
+    if ('log' === $a) {
+        wp_send_json_success(array_values((array) get_option('sb_mf_log', array())));
+    }
+    wp_send_json_error('unknown');
+});
