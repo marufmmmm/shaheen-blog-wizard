@@ -1189,7 +1189,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                                 $mode  = 'rule';
                             }
                         } else {
-                            $reply = sb_mf_salam_fix($msg, (string) $r['reply']);
+                            $reply = sb_mf_salam_fix($msg, (string) $r['reply'], count($hl) > 1 && in_array('P', array_column($hl, 0), true));
                             $mode  = 'ai';
                             $cost  = SB_MF_AI_COST;
                             $fx    = sb_mf_facts_ok($reply);

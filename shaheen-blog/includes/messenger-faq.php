@@ -77,7 +77,9 @@ function sb_mf_rule($msg, $comment = false, $hl = array()) {
     $m   = trim((string) $msg);
     $low = mb_strtolower($m);
     $d   = sb_mf_digits($low);
-    $pre = sb_mf_has_salam($m) ? '' : 'আসসালামু আলাইকুম। ';
+    $ongoing = false;   // the Page already spoke in this chat: no second salam
+    foreach ((array) $hl as $x) { if ('P' === $x[0]) { $ongoing = true; } }
+    $pre = $ongoing ? '' : (sb_mf_has_salam($m) ? 'ওয়ালাইকুম আসসালাম। ' : 'আসসালামু আলাইকুম। ');
 
     if (!$comment && mb_strlen($m) < 25 && preg_match('/^[\s\p{P}\p{S}]*(ok|okay|ওকে|আচ্ছা|ঠিক আছে|জি|জ্বি|আচ্ছা ঠিক আছে|ধন্যবাদ|thanks|thank you|thik ache|accha)[\s\p{P}\p{S}]*$/iu', $m)) {   // acknowledgement: close politely, no new question
         return array('reply' => 'ধন্যবাদ। বিস্তারিত জানতে ওয়েবসাইট দেখুন: https://shaheen.edu.bd', 'mark' => 'ℹ', 'mode' => 'rule');
@@ -92,7 +94,7 @@ function sb_mf_rule($msg, $comment = false, $hl = array()) {
             if (preg_match('/ধন্যবাদ|thanks|thank you|জাযাকাল্লাহ|জাজাকাল্লাহ|দোয়া|আলহামদুলিল্লাহ|মাশাআল্লাহ|ইনশাআল্লাহ|আমিন/iu', $low)) {
                 return array('reply' => 'আপনাকেও ধন্যবাদ। শাহীন স্কুল ও ক্যাডেট কোচিংয়ের সাথে থাকার জন্য কৃতজ্ঞ। আল্লাহ হাফেজ।', 'mark' => 'ℹ', 'mode' => 'rule');
             }
-            return array('reply' => 'ওয়ালাইকুম আসসালাম। শাহীন স্কুল ও ক্যাডেট কোচিংয়ে স্বাগতম। আপনি কী জানতে চান?', 'mark' => 'ℹ', 'mode' => 'rule');
+            return array('reply' => (sb_mf_has_salam($m) ? 'ওয়ালাইকুম আসসালাম' : 'আসসালামু আলাইকুম') . '। শাহীন স্কুল ও ক্যাডেট কোচিংয়ে স্বাগতম। আপনি কী জানতে চান?', 'mark' => 'ℹ', 'mode' => 'rule');
         }
     }
 
@@ -275,11 +277,19 @@ function sb_mf_check($msg, $hist, $reply) {
 }
 
 /** Prefix a salam when the customer did not give one. */
-function sb_mf_salam_fix($msg, $reply) {
-    if (sb_mf_has_salam($msg) || preg_match('/^\s*(আসসালামু|ওয়ালাইকুম)/u', $reply)) {
+function sb_mf_salam_fix($msg, $reply, $ongoing = false) {
+    $has = sb_mf_has_salam($msg);
+    $r   = ltrim($reply);
+    if ($has && preg_match('/^আসসালামু\s*আলাইকুম[।,\s]*/u', $r)) {   // they greeted: we answer, not greet
+        return 'ওয়ালাইকুম আসসালাম। ' . preg_replace('/^আসসালামু\s*আলাইকুম[।,\s]*/u', '', $r);
+    }
+    if (!$has && preg_match('/^ওয়ালাইকুম\s*আসসালাম[।,\s]*/u', $r)) {   // no greeting from them: we greet first
+        return 'আসসালামু আলাইকুম। ' . preg_replace('/^ওয়ালাইকুম\s*আসসালাম[।,\s]*/u', '', $r);
+    }
+    if ($ongoing || preg_match('/^(আসসালামু|ওয়ালাইকুম)/u', $r)) {
         return $reply;
     }
-    return 'আসসালামু আলাইকুম। ' . $reply;
+    return ($has ? 'ওয়ালাইকুম আসসালাম। ' : 'আসসালামু আলাইকুম। ') . $reply;
 }
 
 /** One log entry per Messenger message id (re-runs update it). mode: rule | ai | none. */
