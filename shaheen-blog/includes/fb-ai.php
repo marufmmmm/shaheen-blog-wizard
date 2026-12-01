@@ -1017,8 +1017,8 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         if (!empty($r['skip']) || '' === trim((string) ($r['reply'] ?? ''))) {
                             sb_fbai_day('skip');
                             sb_fbai_skiplog($msg, (string) ($cm['from']['name'] ?? ''), (string) ($r['why'] ?? '') ?: 'AI উত্তর দেওয়ার দরকার মনে করেনি');
-                            if (!empty($r['hold'])) {
-                                if (0 === strpos((string) $r['why'], 'অভিযোগ')) {
+                            if (!empty($r['hold']) || false !== mb_strpos((string) ($r['why'] ?? ''), 'অভিযোগ')) {   // keyword hold, or the AI itself saw a complaint: never liked, flagged for the owner
+                                if (false !== mb_strpos((string) $r['why'], 'অভিযোগ')) {
                                     sb_fbai_flag($msg, (string) ($cm['from']['name'] ?? ''), (string) $r['why'], (string) $post['id'], $cid);
                                 }
                                 continue;
