@@ -794,7 +794,7 @@ function csa_br_for_notice() {
 		$ty   = $b['type'] ?? 'main';
 		$tl   = array( 'islamic' => 'ইসলামিক স্কুল', 'english' => 'ইংলিশ ভার্সন' )[ $ty ] ?? '';
 		$nm   = wp_strip_all_tags( $b['name'] );
-		$o[]  = array( 'i' => (int) $b['id'], 'n' => '' !== $tl ? $tl . '-' . $nm : $nm, 's' => trim( $b['district'] . ' ' . $tl ), 'b' => $nm, 't' => $ty );
+		$o[]  = array( 'i' => (int) $b['id'], 'n' => '' !== $tl ? $tl . '-' . $nm : $nm, 's' => trim( $b['district'] . ' ' . $tl ), 'b' => $nm, 't' => $ty, 'd' => (string) ( $b['div'] ?? '' ), 'k' => (string) $b['district'] );
 	}
 	return $o;
 }

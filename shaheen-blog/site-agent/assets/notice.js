@@ -105,6 +105,24 @@
 			[].forEach.call(res.querySelectorAll('[data-i]'), function (o) { o.onclick = function () { D.br.push(+o.getAttribute('data-i')); inp.value = ''; res.hidden = true; brSync(); paint(); save(); }; });
 		}
 		inp.oninput = find;
+		// Division -> district -> branch drop-downs (the search box above still works)
+		var dv = app.querySelector('#sn-bdv'), ds = app.querySelector('#sn-bds'), db = app.querySelector('#sn-bdb'), BL = SN.brlist || [];
+		function uniq(a) { return a.filter(function (v, i) { return v && a.indexOf(v) === i; }); }
+		function fill(sel, first, arr) { sel.innerHTML = '<option value="">' + first + '</option>' + arr.map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>'; }).join(''); sel.disabled = !arr.length; }
+		if (dv && ds && db) {
+			fill(dv, 'বিভাগ বাছুন', uniq(BL.map(function (b) { return b.d || 'অন্যান্য'; })).map(function (x) { return [x, x]; }));
+			dv.onchange = function () {
+				fill(ds, 'জেলা বাছুন', uniq(BL.filter(function (b) { return (b.d || 'অন্যান্য') === dv.value; }).map(function (b) { return b.k || b.s; })).map(function (x) { return [x, x]; }));
+				fill(db, 'শাখা বাছুন (সাধারণ / ইসলামিক / ইংলিশ ভার্সন)', []);
+			};
+			ds.onchange = function () {
+				fill(db, 'শাখা বাছুন (সাধারণ / ইসলামিক / ইংলিশ ভার্সন)', BL.filter(function (b) { return (b.d || 'অন্যান্য') === dv.value && (b.k || b.s) === ds.value && D.br.indexOf(b.i) < 0; }).map(function (b) { return [b.i, (b.t === 'islamic' ? '☽ ' : b.t === 'english' ? '🔤 ' : '🏫 ') + b.n]; }));
+			};
+			db.onchange = function () {
+				if (!db.value) return;
+				D.br.push(+db.value); brSync(); paint(); save(); ds.onchange();
+			};
+		}
 		paint();
 	}
 	var AIM = [], FILES = [];
@@ -130,7 +148,7 @@
 		app.innerHTML = (isRes() ? '' : aiBox) +
 			'<div class="sn-top">' +
 			field('ধরন (<a href="' + esc(SN.settings) + '" target="_blank">নতুন ধরন যোগ / বদল</a>)', '<select id="sn-type">' + TYPES.map(function (x) { return opt(x.key, D.type, esc(x.label)); }).join('') + '</select>') +
-			'<div class="sn-f sn-brbox"><span>🏫 শাখা বাছুন (একটা বা একাধিক — শাখা-পেজের তালিকা থেকে)</span><div id="sn-brchips"></div><input id="sn-brq" type="search" placeholder="🔍 শাখার নাম লিখে খুঁজুন, ক্লিক করে যোগ করুন…" autocomplete="off"><div id="sn-brres" hidden></div></div>' +
+			'<div class="sn-f sn-brbox"><span>🏫 শাখা বাছুন (একটা বা একাধিক — শাখা-পেজের তালিকা থেকে)</span><div id="sn-brchips"></div><div class="sn-brdd" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><select id="sn-bdv"><option value="">বিভাগ বাছুন</option></select><select id="sn-bds" disabled><option value="">জেলা বাছুন</option></select><select id="sn-bdb" disabled><option value="">শাখা বাছুন (সাধারণ / ইসলামিক / ইংলিশ ভার্সন)</option></select></div><input id="sn-brq" type="search" placeholder="🔍 শাখার নাম লিখে খুঁজুন, ক্লিক করে যোগ করুন…" autocomplete="off"><div id="sn-brres" hidden></div></div>' +
 			field('শাখার নাম (পেজে যে লেখা দেখাবে — বাছাই করলে নিজে বসে যায়; চাইলে বদলান)', '<input id="sn-br" list="sn-brl" value="' + esc(D.branch || '') + '" placeholder="যেমন: টাঙ্গাইল শাখা" autocomplete="off">' + brList) +
 			field('বিষয়', '<input id="sn-topic" value="' + esc(D.topic || '') + '" placeholder="' + esc(t.topic) + '">') +
 			field('সাল', '<input id="sn-year" value="' + esc(D.year || '') + '">') +
