@@ -17,6 +17,18 @@
 
 	function defaults() {
 		var t = typ();
+		if (D.type === 'britti') {   // scholarship notice: laid out like the general notice, with the exam facts and the syllabus
+			return [
+				{ t: 'text', h: 'নোটিশ', body: '' },
+				{ t: 'cards', rows: t.cards.map(function (l) { return { l: l, v: '' }; }) },
+				{ t: 'list', h: 'বৃত্তি পরীক্ষার সিলেবাস', lines: '' },
+				{ t: 'list', h: 'শর্তসমূহ', lines: '' },
+				{ t: 'note', body: '' },
+				{ t: 'image', ids: [], urls: [], cap: '' },
+				{ t: 'buttons', items: [{ label: 'অনলাইনে আবেদন', url: '', kind: 'apply' }, { label: 'সিলেবাস PDF ডাউনলোড', url: '', kind: 'pdf' }, { label: 'ফেসবুক পোস্ট', url: '', kind: 'fb' }] },
+				{ t: 'phones', h: 'বিস্তারিত যোগাযোগ করুন:', nums: '' }
+			];
+		}
 		return [
 			{ t: 'cards', rows: t.cards.map(function (l) { return { l: l, v: '' }; }) },
 			{ t: 'list', h: 'শর্তসমূহ', lines: '' },
@@ -182,6 +194,11 @@
 			if (!D.topic || D.topic === old.topic) D.topic = '';
 			var cb = D.blocks.filter(function (b) { return b.t === 'cards'; })[0];
 			if (cb && cb.rows.every(function (r) { return !r.v; })) cb.rows = typ().cards.map(function (l) { return { l: l, v: '' }; });
+			if (D.type === 'britti') {   // nothing typed yet: lay the scholarship notice out in full (notice text, exam facts, syllabus, rules...)
+				var typed = false, scan = function (o) { if (Array.isArray(o)) { o.forEach(scan); } else if (o && typeof o === 'object') { Object.keys(o).forEach(function (k) { if (['body', 'lines', 'v', 'url', 'nums', 'code'].indexOf(k) > -1 && String(o[k] || '').trim()) typed = true; else if (k === 'ids' && (o[k] || []).length) typed = true; else scan(o[k]); }); } };
+				scan(D.blocks);
+				if (!typed) D.blocks = defaults();
+			}
 			draw();
 		};
 		q('#sn-br').oninput = q('#sn-br').onchange = function () { D.branch = this.value; save(); };

@@ -34,7 +34,7 @@ function csa_sn_defaults() {
 		'types'     => array(
 			'niyog'         => array( 'label' => 'নিয়োগ', 'topic' => 'সহকারী শিক্ষক নিয়োগ', 'cards' => "আবেদনের শেষ সময়\nলিখিত পরীক্ষার সময়\nপরীক্ষার ভেন্যু", 'job' => 1 ),
 			'niyog_result'  => array( 'label' => 'নিয়োগ ফলাফল', 'topic' => 'নিয়োগ পরীক্ষার ফলাফল', 'cards' => "ফলাফল প্রকাশের তারিখ\nপরবর্তী ধাপ\nভাইভার সময়", 'job' => 0 ),
-			'britti'        => array( 'label' => 'বৃত্তি', 'topic' => 'বৃত্তি পরীক্ষা', 'cards' => "আবেদনের শেষ সময়\nপরীক্ষার তারিখ\nপরীক্ষার ভেন্যু", 'job' => 0 ),
+			'britti'        => array( 'label' => 'বৃত্তি', 'topic' => 'বৃত্তি পরীক্ষা', 'cards' => "আবেদনের শেষ সময়\nপরীক্ষার তারিখ\nপরীক্ষার সময়\nপরীক্ষার ভেন্যু\nশ্রেণি\nআবেদন ফি", 'job' => 0 ),
 			'britti_result' => array( 'label' => 'বৃত্তি ফলাফল', 'topic' => 'বৃত্তি পরীক্ষার ফলাফল', 'cards' => "ফলাফল প্রকাশের তারিখ\nশ্রেণি\nবৃত্তিপ্রাপ্ত শিক্ষার্থী\nট্যালেন্টপুল বৃত্তি\nসাধারণ বৃত্তি\nশাহীন স্কুল ও ক্যাডেট কোচিং থেকে ট্যালেন্টপুল\nশাহীন স্কুল ও ক্যাডেট কোচিং থেকে সাধারণ", 'job' => 0 ),
 		),
 		'acts'      => array(
@@ -81,6 +81,9 @@ function csa_sn_pick_model() {
 function csa_sn_opts() {
 	$o = get_option( CSA_SN_OPT, array() );
 	$o = wp_parse_args( is_array( $o ) ? $o : array(), csa_sn_defaults() );
+	if ( isset( $o['types']['britti']['cards'] ) && "আবেদনের শেষ সময়\nপরীক্ষার তারিখ\nপরীক্ষার ভেন্যু" === $o['types']['britti']['cards'] ) {   // saved with the old short list: use the fuller one
+		$o['types']['britti']['cards'] = "আবেদনের শেষ সময়\nপরীক্ষার তারিখ\nপরীক্ষার সময়\nপরীক্ষার ভেন্যু\nশ্রেণি\nআবেদন ফি";
+	}
 	$has = false;
 	foreach ( $o['types'] as $k => $t ) {
 		if ( 'form' === csa_sn_style_of( $k, $t ) ) {
