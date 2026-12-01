@@ -78,6 +78,9 @@ function sb_mf_rule($msg, $comment = false, $hl = array()) {
     $d   = sb_mf_digits($low);
     $pre = sb_mf_has_salam($m) ? '' : 'আসসালামু আলাইকুম। ';
 
+    if (!$comment && mb_strlen($m) < 25 && preg_match('/^[\s\p{P}\p{S}]*(ok|okay|ওকে|আচ্ছা|ঠিক আছে|জি|জ্বি|আচ্ছা ঠিক আছে|ধন্যবাদ|thanks|thank you|thik ache|accha)[\s\p{P}\p{S}]*$/iu', $m)) {   // acknowledgement: close politely, no new question
+        return array('reply' => 'ধন্যবাদ। বিস্তারিত জানতে ওয়েবসাইট দেখুন: https://shaheen.edu.bd', 'mark' => 'ℹ', 'mode' => 'rule');
+    }
     if (mb_strlen($m) < 45) {   // only greeting / thanks / dua
         $core = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\p{P}\p{S}]+/u', ' ', $low)));
         $core = trim(preg_replace('/আসসালামু\s*আলাইকুম|assalamu\s*alaikum|assalamualaikum|asalamualaikum|ওয়ালাইকুম\s*আসসালাম|সালাম|salam|ধন্যবাদ|thanks|thank you|জাযাকাল্লাহ|জাজাকাল্লাহ|আলহামদুলিল্লাহ|মাশাআল্লাহ|আল্লাহ হাফেজ|দোয়া|ভাইয়া|আপু|ম্যাম|স্যার|sir|okay|ঠিক আছে|ইনশাআল্লাহ|আমিন|hlw|hello|\\bhi\\b|hey|হ্যালো|হাই/u', ' ', $core));
@@ -123,6 +126,23 @@ function sb_mf_rule($msg, $comment = false, $hl = array()) {
         }
     }
 
+    if (preg_match('/ইংলিশ\s*ভার্সন|ইংলিশ\s*ভার্শন|english\s*version|ইংরেজি\s*ভার্সন/iu', $low) && !preg_match('/বই|boi\b|book|রেজাল্ট|result|ফলাফল/iu', $low)) {
+        $lines = array();
+        if (function_exists('csa_br_list')) {
+            foreach (csa_br_list() as $b) {
+                if ('english' === ($b['type'] ?? '')) {
+                    $ph = $b['phones'] ?? array();
+                    $ph = is_array($ph) ? array_values(array_filter($ph)) : array_filter(array(trim((string) $ph)));
+                    $lines[] = trim(wp_strip_all_tags((string) $b['name'])) . (!empty($b['addr']) ? ' — ' . trim(wp_strip_all_tags((string) $b['addr'])) : '') . ($ph ? ' | মোবাইল: ' . implode(', ', $ph) : '');
+                }
+            }
+        }
+        $r = $pre . 'আমাদের ইংলিশ ভার্সন শুধু টাঙ্গাইলে রয়েছে, অন্য শাখায় ইংলিশ ভার্সন নেই।';
+        if ($lines) {
+            $r .= "\n" . implode("\n", array_slice($lines, 0, 2));
+        }
+        return array('reply' => $r . "\nবিস্তারিত জানতে ওয়েবসাইট: https://shaheen.edu.bd/branch/", 'mark' => '🟢', 'mode' => 'rule');
+    }
     if (preg_match('/বই|boi\b|book|বুক|স্টোর|store/iu', $low)) {
         if (sb_mf_is_bulk($m)) {
             return array('reply' => $pre . 'বেশি পরিমাণের অর্ডারে ডেলিভারি চার্জ কল করে জানানো হবে। আপনার নাম, মোবাইল নম্বর এবং কোন বই কতটি লাগবে জানালে আমাদের প্রতিনিধি যোগাযোগ করবেন।', 'mark' => '📞', 'mode' => 'rule');

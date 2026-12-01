@@ -428,7 +428,19 @@ function sb_fbai_notice_ctx($text, $caption = '') {
         $br = trim(wp_strip_all_tags((string) ($d['branch'] ?? '')));
         $bk = trim(preg_replace('/\s*শাখা\s*$/u', '', $br));
         $hit = '' === $bk ? 0 : (false !== mb_strpos($t, mb_strtolower($bk)) ? 2 : (false !== mb_strpos($tc, mb_strtolower($bk)) ? 1 : 0));
-        $row = '• ' . get_the_title($id) . ' — ' . ($br ?: 'সব শাখা') . ' — ' . get_permalink($id) . "\n";
+        $lab = $br;
+        $bid = $d['br'] ?? get_post_meta($id, '_sn_br', true);
+        $bid = array_map('intval', (array) $bid);
+        if ($bid && '' !== $bk && function_exists('csa_br_list')) {
+            foreach (csa_br_list() as $bb) {
+                if (in_array((int) ($bb['id'] ?? 0), $bid, true)) {
+                    $ty = (string) ($bb['type'] ?? 'main');
+                    if ('islamic' === $ty) { $lab = $bk . ' ইসলামিক স্কুল'; } elseif ('english' === $ty) { $lab = $bk . ' ইংলিশ ভার্সন'; }
+                    break;
+                }
+            }
+        }
+        $row = '• ' . get_the_title($id) . ' — ' . ($lab ?: 'সব শাখা') . ' — ' . get_permalink($id) . "\n";
         foreach (array('summary', 'intro') as $k) {
             if (!empty($d[$k])) { $row .= '  ' . mb_substr((string) $d[$k], 0, 320) . "\n"; }
         }
@@ -449,7 +461,7 @@ function sb_fbai_notice_ctx($text, $caption = '') {
     }
     usort($out, function ($a, $b) { return (int) $b[0] <=> (int) $a[0]; });
     $rows = array_map(function ($x) { return $x[1]; }, array_slice($out, 0, 6));
-    return "\n--- ওয়েবসাইটে প্রকাশিত নোটিশ/ফলাফল (এখানে যা আছে তা-ই সত্য; যে শাখার নোটিশ এখানে আছে তার ফল প্রকাশিত, লিংক দাও; যা এখানে নেই তা অনুমান করবে না। শ্রেণির প্রশ্নে শুধু নোটিশের \"শ্রেণি\" লাইনে যা আছে তা-ই বলো; মেধাস্থানের শব্দ (প্রথম, চতুর্থ, পঞ্চম…) কখনো শ্রেণি নয়) ---\n" . implode("\n", $rows);
+    return "\n--- ওয়েবসাইটে প্রকাশিত নোটিশ/ফলাফল (এখানে যা আছে তা-ই সত্য; যে শাখার নোটিশ এখানে আছে তার ফল প্রকাশিত, লিংক দাও; যা এখানে নেই তা অনুমান করবে না। নোটিশের নামে \"ইসলামিক স্কুল\" বা \"ইংলিশ ভার্সন\" থাকলে উত্তরে সেই পূর্ণ নামই লিখবে (যেমন \"নওগাঁ ইসলামিক স্কুলের ফলাফল প্রকাশিত হয়েছে। ফলাফল দেখুন: লিংক\"), সাথে \"শাখা\" শব্দ বসাবে না। শ্রেণির প্রশ্নে শুধু নোটিশের \"শ্রেণি\" লাইনে যা আছে তা-ই বলো; মেধাস্থানের শব্দ (প্রথম, চতুর্থ, পঞ্চম…) কখনো শ্রেণি নয়) ---\n" . implode("\n", $rows);
 }
 
 function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '') {
