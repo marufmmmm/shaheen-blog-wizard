@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-const SB_MF_AI_COST = 0.005;
+const SB_MF_AI_COST = 0.0035;   // flat charge per answered message, AI or rule
 const SB_MF_CHECK_COST = 0.001;
 
 function sb_mf_digits($s) {
@@ -287,7 +287,7 @@ function sb_mf_log($mid, $name, $msg, $reply, $mode, $mark, $comment, $sent, $wh
     $l = get_option('sb_mf_log', array());
     $l = is_array($l) ? $l : array();
     $l[$mid] = array('t' => (int) ($l[$mid]['t'] ?? time()), 'u' => time(), 'name' => mb_substr((string) $name, 0, 60), 'q' => mb_substr((string) $msg, 0, 500), 'a' => mb_substr((string) $reply, 0, 900),
-        'mode' => $mode, 'mark' => $mark, 'c' => $comment ? 1 : 0, 'sent' => $sent ? 1 : 0, 'cost' => null !== $cost ? (float) $cost : ('ai' === $mode ? SB_MF_AI_COST : 0), 'why' => mb_substr((string) $why, 0, 120));
+        'mode' => $mode, 'mark' => $mark, 'c' => $comment ? 1 : 0, 'sent' => $sent ? 1 : 0, 'cost' => in_array($mode, array('ai', 'rule'), true) ? SB_MF_AI_COST : 0, 'why' => mb_substr((string) $why, 0, 120));
     uasort($l, function ($a, $b) { return $b['t'] <=> $a['t']; });
     update_option('sb_mf_log', array_slice($l, 0, 400, true), false);
 }
@@ -323,7 +323,7 @@ function sb_mf_send_mail($manual = false) {
         $by[$e['mark']] = ($by[$e['mark']] ?? 0) + 1;
     }
     $h  = '<div style="font-family:Arial,sans-serif;font-size:14px"><h3>শাহীন মেসেঞ্জার সারাংশ — ' . esc_html(wp_date('d M Y, h:i A')) . '</h3>';
-    $h .= '<p>মোট ' . count($new) . 'টি কথোপকথন · 🤖 AI ' . $ai . 'টি · ⚙ নিয়ম ' . $rule . 'টি · আনুমানিক AI খরচ $' . number_format($cost, 3) . '</p>';
+    $h .= '<p>মোট ' . count($new) . 'টি কথোপকথন · 🤖 AI ' . $ai . 'টি · ⚙ নিয়ম ' . $rule . 'টি · মোট চার্জ ($০.০০৩৫ প্রতি উত্তর) $' . number_format($cost, 3) . '</p>';
     $h .= '<p>' . implode(' · ', array_map(function ($k, $v) { return $k . ' ' . $v; }, array_keys($by), $by)) . '</p>';
     if ($new) {
         $h .= '<table cellpadding="6" style="border-collapse:collapse;width:100%" border="1"><tr style="background:#eee"><th>সময়</th><th>মার্ক</th><th>নাম</th><th>প্রশ্ন</th><th>উত্তর</th></tr>';

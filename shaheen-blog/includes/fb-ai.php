@@ -1171,7 +1171,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                     } elseif ($comment && !in_array($mark, array('🟢', '📚', '📞'), true)) {
                         $why = 'কমেন্ট থেকে আসা, লিড-পর্যায়ের নয়';
                     } else {
-                        if (sb_mf_cost_today() >= (float) get_option('sb_mf_cap', 1.0)) {
+                        if ((float) get_option('sb_mf_cap', 0) > 0 && sb_mf_cost_today() >= (float) get_option('sb_mf_cap', 0)) {
                             sb_mf_log($mid, $name, $msg, '', 'none', $mark, $comment, false, 'দৈনিক AI খরচের সীমা পূর্ণ');
                             continue;
                         }
