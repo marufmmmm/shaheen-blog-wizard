@@ -848,6 +848,49 @@ add_action('wp_ajax_sb_fbai_auto', function () {
     wp_send_json_success('ok');
 });
 
+/** Read-only diagnosis: for the newest posts with comments, which comments of the last 3 days are still unanswered by the Page and whether the loop has seen them. */
+add_action('wp_ajax_sb_fbai_diag', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $c     = sb_share_cfg();
+    $done  = (array) get_option('sb_fbai_auto_done', array());
+    $cc    = (array) get_option('sb_fbai_cc', array());
+    $out   = array('last' => (array) get_option('sb_fbai_auto_last', array()), 'since' => (int) get_option('sb_fbai_auto_since', 0), 'posts' => array());
+    $kw    = trim((string) ($_POST['kw'] ?? ''));
+    foreach ((array) sb_fbpub_pages() as $pid => $pg) {
+        $tok = (string) $pg['token'];
+        $p   = sb_share_graph($c, (string) $pid . '/published_posts', array('fields' => 'id,message,created_time,comments.filter(toplevel).limit(0).summary(true)', 'limit' => 30), $tok);
+        if (is_wp_error($p)) {
+            $out['err'] = $p->get_error_message();
+            continue;
+        }
+        foreach ((array) ($p['data'] ?? array()) as $post) {
+            $n = (int) ($post['comments']['summary']['total_count'] ?? 0);
+            if (!$n || ('' !== $kw && false === mb_strpos((string) ($post['message'] ?? ''), $kw))) {
+                continue;
+            }
+            $cp = sb_share_graph($c, (string) $post['id'] . '/comments', array('fields' => 'id,message,from,created_time,comments.limit(5){from}', 'filter' => 'toplevel', 'order' => 'reverse_chronological', 'limit' => 40), $tok);
+            $row = array('id' => $post['id'], 'count' => $n, 'seen_count' => $cc[$post['id']] ?? null, 'title' => mb_substr((string) ($post['message'] ?? ''), 0, 60), 'fetch_err' => is_wp_error($cp) ? $cp->get_error_message() : '', 'comments' => array());
+            if (!is_wp_error($cp)) {
+                $row['returned'] = count((array) ($cp['data'] ?? array()));
+                foreach (array_slice((array) ($cp['data'] ?? array()), 0, 25) as $x) {
+                    $replied = false;
+                    foreach ((array) ($x['comments']['data'] ?? array()) as $rp) {
+                        if ((string) ($rp['from']['id'] ?? '') === (string) $pid) {
+                            $replied = true;
+                        }
+                    }
+                    $row['comments'][] = array('t' => (string) ($x['created_time'] ?? ''), 'm' => mb_substr((string) ($x['message'] ?? ''), 0, 60), 'page_replied' => $replied, 'in_done' => isset($done[(string) $x['id']]));
+                }
+            }
+            $out['posts'][] = $row;
+        }
+    }
+    wp_send_json_success($out);
+});
+
 add_action('wp_ajax_sb_fbai_runnow', function () {
     check_ajax_referer('sb_admin', 'nonce');
     if (!current_user_can('manage_options')) {
