@@ -427,7 +427,7 @@ add_action('wp_ajax_sb_pb_latest', function () {   // bring the newest post(s) i
 function sb_pb_card($id, $cap = '', $t = 0, $url = '') {
     $s   = sb_pb_sheet($id);
     $cat = sb_pb_cat_of($id);
-    $bk  = ('' !== $cat && 'বৃত্তির ফলাফল' !== $cat) ? sb_pb_book($cat) : null;
+    $bk  = '' !== $cat ? sb_pb_book($cat) : null;
     $old = array();
     foreach (sb_pb_cat_refs($cat, 6, $id) as $r) {
         $old[] = array('q' => mb_substr((string) $r['q'], 0, 160), 'a' => mb_substr((string) $r['a'], 0, 300));
@@ -479,6 +479,69 @@ add_action('wp_ajax_sb_pb_make', function () {   // make (or remake) the sheet o
         wp_send_json_error('তৈরি হয়নি, আবার চাপুন।');
     }
     wp_send_json_success(sb_pb_card($id, (string) ($r['cap'] ?? ''), (int) ($r['t'] ?? 0), (string) ($r['url'] ?? '')));
+});
+
+add_action('wp_ajax_sb_pb_more', function () {   // ask AI for MORE questions + answers for one post, added to what is already there (never replaces)
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    @set_time_limit(120);
+    $id    = preg_replace('/[^\w_]/', '', (string) ($_POST['post'] ?? ''));
+    $pages = (array) sb_fbpub_pages();
+    $pid   = (string) key($pages);
+    if ('' === $id || '' === $pid) {
+        wp_send_json_error('No post.');
+    }
+    $tok = (string) $pages[$pid]['token'];
+    $s   = sb_pb_sheet($id);
+    if (!$s) {
+        $s = sb_pb_make(sb_share_cfg(), $tok, $id);
+    }
+    if (!$s) {
+        wp_send_json_error('পোস্টটি পড়া যায়নি।');
+    }
+    $ctx = sb_fbai_post_ctx(sb_share_cfg(), $tok, $id);
+    $u   = "--- পোস্টের ক্যাপশন ---\n" . mb_substr((string) ($ctx['caption'] ?? ''), 0, 1800) . "\n--- ছবি/ভিডিওতে যা দেখা গেছে ---\n" . ('' !== (string) ($ctx['media'] ?? '') ? $ctx['media'] : '(কিছু জানা নেই)') . "\n";
+    if (!empty($ctx['web'])) {
+        $u .= "--- পোস্টের লিংকের তথ্য ---\n" . $ctx['web'] . "\n";
+    }
+    $have = '';
+    foreach ((array) ($s['qa'] ?? array()) as $x) {
+        $have .= 'প্র: ' . $x['q'] . "\n";
+    }
+    $hist = '';
+    $bk   = sb_pb_book((string) ($s['cat'] ?? ''));
+    foreach (array_slice((array) ($bk['qa'] ?? array()), 0, 15) as $x) {
+        $hist .= 'প্র: ' . $x['q'] . "\n";
+    }
+    $u .= "--- এই পোস্টে আগে থেকেই আছে (এগুলো আবার লিখবে না) ---\n" . ('' !== $have ? $have : '(নেই)') . "--- আগে এই ধরনের পোস্টে দর্শকরা যা জিজ্ঞেস করেছে ---\n" . ('' !== $hist ? $hist : '(জানা নেই)');
+    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পোস্টে আরও সম্ভাব্য প্রশ্ন ও উত্তর লিখছ। নিয়ম: তথ্য শুধু ক্যাপশন, ছবি/ভিডিও ও লিংক থেকে; ফি, দাম, তারিখ, সংখ্যা, ফোন, ঠিকানা বানাবে না; তথ্য না থাকলে সেই প্রশ্ন লিখবে না। বই/পণ্যের দাম ক্যাপশনে না থাকলে উত্তর: "দাম ও অর্ডারের জন্য ইনবক্সে বা হোয়াটসঅ্যাপে যোগাযোগ করুন: https://wa.me/8801622222111"। আগের প্রশ্নগুলোর সাথে মিলে এমন প্রশ্ন নয়, নতুন ধরনের ৩-৫টি। ১-২ বাক্য, আন্তরিক শুদ্ধ বাংলা। আউটপুট শুধু JSON: {"qa":[{"q":"...","a":"..."}]}', $u, 1400);
+    if (is_wp_error($j)) {
+        wp_send_json_error($j->get_error_message());
+    }
+    $sheets = (array) get_option('sb_pb_sheets', array());
+    $qa     = (array) ($sheets[$id]['qa'] ?? array());
+    $added  = 0;
+    foreach ((array) ($j['qa'] ?? array()) as $x) {
+        if (is_array($x) && '' !== trim((string) ($x['q'] ?? '')) && '' !== trim((string) ($x['a'] ?? '')) && count($qa) < 14) {
+            $qa[] = array('q' => mb_substr(trim((string) $x['q']), 0, 200), 'a' => mb_substr(trim((string) $x['a']), 0, 500));
+            $added++;
+        }
+    }
+    $sheets[$id]['qa'] = $qa;
+    update_option('sb_pb_sheets', $sheets, false);
+    wp_send_json_success(sb_pb_card($id, (string) ($s['cap'] ?? ''), (int) ($s['t'] ?? 0), (string) ($s['url'] ?? '')));
+});
+
+add_action('wp_ajax_sb_pb_card', function () {   // refresh one card (after a history book was built)
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $id = preg_replace('/[^\w_]/', '', (string) ($_POST['post'] ?? ''));
+    $s  = sb_pb_sheet($id);
+    wp_send_json_success(sb_pb_card($id, (string) ($s['cap'] ?? ''), (int) ($s['t'] ?? 0), (string) ($s['url'] ?? '')));
 });
 
 add_action('wp_ajax_sb_pb_test', function () {   // preview only: the reply the AI would give to a sample comment on a post (nothing is posted)
@@ -623,13 +686,24 @@ function sb_pb_panel() {
           post({action:'sb_pb_make',post:p.id}).then(function(x){if(x.success){var d=x.data;d.cap=p.cap;d.t=p.t;d.url=p.url;drawCard(box,d);}else{b2.disabled=false;msg.textContent='❌ '+x.data;}});};
         var b3=el('button','','🗑 মুছুন');b3.className='button';
         b3.onclick=function(){if(b3.dataset.s!=='1'){b3.dataset.s='1';b3.textContent='⚠ নিশ্চিত?';return;}post({action:'sb_pb_sheet','do':'del',post:p.id}).then(function(x){if(x.success){p.has=false;p.qa=[];drawCard(box,p);}});};
-        box.appendChild(b1);box.appendChild(b2);box.appendChild(b3);box.appendChild(msg);}
-      if(p.cat&&p.cat!=='বৃত্তির ফলাফল'){
-        var n=(p.book||[]).length+(p.old||[]).length;
-        var dt=el('details','margin-top:6px');dt.appendChild(el('summary','cursor:pointer','📖 এই ধরনের ('+p.cat+') আগের প্রশ্ন-উত্তর'+(p.bn?' — খাতায় '+p.bn+'টি':'')+((p.old||[]).length?' · আপনার অনুমোদিত '+p.old.length+'টি':'')));
-        dt.appendChild(el('p','margin:4px 0;color:#646970','এগুলো আগে থেকেই জমা আছে। AI কমেন্টের সময় নিজেই দেখে নেয়, নতুন করে বানানোর বা মেমোরিতে দেওয়ার দরকার নেই।'));
-        if(!n){dt.appendChild(el('p','margin:4px 0','এই ধরনের আগের খাতা এখনো নেই।'));}
-        (p.book||[]).concat(p.old||[]).forEach(function(x){var r=el('div','border-top:1px solid #eee;padding:3px 0;white-space:pre-wrap');r.appendChild(el('b','','❓ '+x.q));r.appendChild(el('div','','↳ '+x.a));dt.appendChild(r);});
+        var b4=el('button','','➕ AI দিয়ে আরও প্রশ্ন-উত্তর তৈরি');b4.className='button';b4.style.marginLeft='4px';
+        b4.onclick=function(){b4.disabled=true;msg.textContent='⏳ AI আরও লিখছে… (আগেরগুলো থাকবে)';
+          post({action:'sb_pb_more',post:p.id}).then(function(x){if(x.success){var d=x.data;d.cap=p.cap;d.t=p.t;d.url=p.url;drawCard(box,d);}else{b4.disabled=false;msg.textContent='❌ '+x.data;}}).catch(function(){b4.disabled=false;msg.textContent='❌ সংযোগ ব্যর্থ, আবার চাপুন';});};
+        box.appendChild(b1);box.appendChild(b2);box.appendChild(b4);box.appendChild(b3);box.appendChild(msg);}
+      if(p.cat){
+        var isRes=p.cat==='বৃত্তির ফলাফল';
+        var dt=el('details','margin-top:8px;border-top:1px dashed #d1d5db;padding-top:6px');dt.open=!!((p.book||[]).length||(p.old||[]).length);
+        dt.appendChild(el('summary','cursor:pointer;font-weight:600','📖 আগের শেখা থেকে: "'+p.cat+'" ধরনের পোস্টে সাধারণত কী কী প্রশ্ন আসে'+(p.bn?' ('+p.bn+'টি)':'')));
+        dt.appendChild(el('p','margin:4px 0;color:#646970',isRes?'শুধু দেখার জন্য — ফলাফলের উত্তর ওয়েবসাইটের নোটিশ থেকেই যায়।':'এগুলো আগে থেকেই জমা আছে; AI কমেন্টের সময় নিজেই দেখে নেয়, নতুন করে বানানোর দরকার নেই।'));
+        var items=(p.book||[]).concat(p.old||[]);
+        if(!items.length){
+          dt.appendChild(el('p','margin:4px 0','এই ধরনের খাতা এখনো বানানো হয়নি।'));
+          var bb=el('button','','📖 ইতিহাস থেকে বের করুন');bb.className='button';var bm=el('span','margin-left:6px');bm.className='description';
+          bb.onclick=function(){bb.disabled=true;bm.textContent='⏳ আগের কমেন্ট ও উত্তর পড়ছে… (২ মিনিট পর্যন্ত লাগতে পারে)';
+            post({action:'sb_pb_book','do':'build',cat:p.cat}).then(function(x){if(!x.success){bb.disabled=false;bm.textContent='❌ '+x.data;return;}
+              post({action:'sb_pb_card',post:p.id}).then(function(y){if(y.success){var d=y.data;d.cap=p.cap;d.t=p.t;d.url=p.url;drawCard(box,d);}});}).catch(function(){bb.disabled=false;bm.textContent='❌ সংযোগ ব্যর্থ, আবার চাপুন';});};
+          dt.appendChild(bb);dt.appendChild(bm);}
+        items.forEach(function(x){var r=el('div','border-top:1px solid #eee;padding:3px 0;white-space:pre-wrap');r.appendChild(el('b','','❓ '+x.q));if(!isRes||x.a){r.appendChild(el('div','','↳ '+x.a));}dt.appendChild(r);});
         box.appendChild(dt);}
     }
     function loadCards(){var b=document.getElementById('pb-latest'),m=document.getElementById('pb-lm'),C=document.getElementById('pb-cards');if(!b){return;}b.disabled=true;m.textContent='⏳ ফেসবুক থেকে আনছি…';
