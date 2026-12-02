@@ -164,6 +164,7 @@ function sb_pb_prompt($post_id, $msg = '') {
             $qt = function_exists('sb_fbai_tokens') ? sb_fbai_tokens($msg) : array();
             $sc = array();
             foreach ($bk['qa'] as $i => $x) {
+                if (preg_match('/[0-9০-৯]{8,}|ঠিকানা|রোড|সড়ক|বাসা-/u', $x['a'])) { continue; }   // phone numbers / addresses always come from the website branch list, never from old answers
                 $xt  = function_exists('sb_fbai_tokens') ? sb_fbai_tokens($x['q'] . ' ' . $x['a']) : array();
                 $sc[$i] = $qt && $xt ? count(array_intersect($qt, $xt)) / max(1, count(array_unique(array_merge($qt, $xt)))) : 0;
             }
@@ -251,7 +252,7 @@ function sb_pb_build_book($cat, $max_posts = 20) {
     if (!$pairs && '' === $oldt) {
         return array('qa' => array(), 'n' => 0, 'pairs' => 0);
     }
-    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পেজের "' . $cat . '" ধরনের পোস্টের উত্তর-খাতা বানাচ্ছ। নিচে (ক) বিদ্যমান খাতা (মালিকের ঠিক করা অংশ, এগুলো রাখো) ও (খ) আসল দর্শকের প্রশ্ন আর পেজের দেওয়া উত্তর। এগুলো থেকে সর্বোচ্চ ৪০টি আলাদা ধরনের প্রশ্ন ও সেরা উত্তর বানাও। নিয়ম: একই অর্থের প্রশ্ন একত্র করো, প্রশ্ন সাধারণ রূপে লেখো; উত্তরে নির্দিষ্ট ব্যক্তির নাম/ব্যক্তিগত নম্বর রাখবে না (পেজ/শাখার অফিসিয়াল নম্বর ও লিংক রাখা যায়); তারিখ বা চলতি ঘটনার ওপর নির্ভর করে এমন উত্তর বাদ দাও; ফি/দাম তখনই রাখো যখন পেজের উত্তরেই ছিল; শুদ্ধ বাংলা, ১-২ বাক্য। আউটপুট শুধু JSON: {"qa":[{"q":"...","a":"..."}]}', "(ক) বিদ্যমান খাতা:\n" . ('' !== $oldt ? $oldt : '(নেই)') . "\n(খ) ইতিহাস:\n" . implode("\n", $pairs), 3500);
+    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পেজের "' . $cat . '" ধরনের পোস্টের উত্তর-খাতা বানাচ্ছ। নিচে (ক) বিদ্যমান খাতা (মালিকের ঠিক করা অংশ, এগুলো রাখো) ও (খ) আসল দর্শকের প্রশ্ন আর পেজের দেওয়া উত্তর। এগুলো থেকে সর্বোচ্চ ৪০টি আলাদা ধরনের প্রশ্ন ও সেরা উত্তর বানাও। নিয়ম: একই অর্থের প্রশ্ন একত্র করো, প্রশ্ন সাধারণ রূপে লেখো; উত্তরে কোনো ফোন নম্বর বা ঠিকানা রাখবে না (ওগুলো সবসময় ওয়েবসাইটের শাখা-তালিকা থেকে আসে; শাখা আছে কিনা ধরনের প্রশ্ন বাদ দাও); লিংক রাখা যায়; তারিখ বা চলতি ঘটনার ওপর নির্ভর করে এমন উত্তর বাদ দাও; ফি/দাম তখনই রাখো যখন পেজের উত্তরেই ছিল; শুদ্ধ বাংলা, ১-২ বাক্য। আউটপুট শুধু JSON: {"qa":[{"q":"...","a":"..."}]}', "(ক) বিদ্যমান খাতা:\n" . ('' !== $oldt ? $oldt : '(নেই)') . "\n(খ) ইতিহাস:\n" . implode("\n", $pairs), 3500);
     if (is_wp_error($j)) {
         return $j;
     }
@@ -394,39 +395,74 @@ add_action('wp_ajax_sb_pb_sheet', function () {   // regen | del | save | ok
     wp_send_json_error('Unknown action.');
 });
 
+/** Per category: how many answered comments, last answer date (from the log of automatic replies). */
+function sb_pb_cat_stats() {
+    $st = array();
+    foreach ((array) get_option('sb_fbai_refs', array()) as $r) {
+        if (empty($r['post'])) { continue; }
+        $c = sb_pb_cat_of((string) $r['post']);
+        if ('' === $c) { continue; }
+        $st[$c]['n'] = (int) ($st[$c]['n'] ?? 0) + 1;
+        $st[$c]['t'] = max((int) ($st[$c]['t'] ?? 0), (int) ($r['t'] ?? 0));
+    }
+    return $st;
+}
+
 function sb_pb_panel() {
     $cats = (array) get_option('sb_pb_cats', array());
     $sh   = (array) get_option('sb_pb_sheets', array());
+    $bks  = (array) get_option('sb_pb_books', array());
     $cnt  = array_count_values($cats);
     arsort($cnt);
+    $stat  = sb_pb_cat_stats();
     $nonce = wp_create_nonce('sb_admin');
     ?>
     <details class="sb-pb" style="margin:10px 0;border:1px solid #c3c4c7;padding:8px 12px;background:#fff">
-        <summary><b>📚 পোস্ট প্লেবুক</b> — প্রতিটি পোস্টের ক্যাটাগরি ও আগে থেকে তৈরি প্রশ্ন-উত্তর (নিজে নিজেই তৈরি হয়; দেখা বা ঠিক করা ঐচ্ছিক)</summary>
-        <p class="description">নতুন পোস্ট দিলে AI নিজেই ক্যাটাগরি ঠিক করে ও সম্ভাব্য প্রশ্নের উত্তর লিখে রাখে; কমেন্টের উত্তর লেখার সময় এগুলো কাজে লাগে। আপনি কিছু ঠিক করলে সেটাই চূড়ান্ত।</p>
-        <p><button type="button" class="button" id="pb-fill">🗂 সর্বশেষ পোস্টগুলো ক্যাটাগরিতে ভাগ করুন (শুধু ভাগ, কিছু পোস্ট হয় না)</button> <span id="pb-st" class="description"><?php echo $cats ? esc_html(count($cats) . 'টি পোস্ট ভাগ করা আছে: ' . implode(' · ', array_map(function ($k, $v) { return $k . ' ' . $v; }, array_keys($cnt), $cnt))) : ''; ?></span></p>
-        <p><button type="button" class="button button-primary" id="pb-books">📖 সব ক্যাটাগরির উত্তর-খাতা বানান (ইতিহাস থেকে, প্রতিটিতে ৪০টি পর্যন্ত)</button> <span id="pb-bst" class="description"></span></p>
-        <?php $bks = (array) get_option('sb_pb_books', array()); foreach (sb_pb_cats() as $ct) : if ('বৃত্তির ফলাফল' === $ct || empty($cnt[$ct])) { continue; } $bk = isset($bks[$ct]) ? $bks[$ct] : array(); ?>
-            <details style="border-top:1px solid #eee;padding:4px 0" data-cat="<?php echo esc_attr($ct); ?>">
-                <summary>📖 <b><?php echo esc_html($ct); ?></b> — <?php echo esc_html((int) $cnt[$ct] . 'টি পোস্ট · ' . count((array) ($bk['qa'] ?? array())) . 'টি প্রশ্ন-উত্তর' . (!empty($bk['status']) && 'ok' === $bk['status'] ? ' · ✔ অনুমোদিত' : '')); ?></summary>
-                <textarea rows="10" style="width:100%"><?php foreach ((array) ($bk['qa'] ?? array()) as $x) { echo esc_textarea('প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n"); } ?></textarea>
-                <button type="button" class="button button-small pbk-do" data-do="build">🔄 ইতিহাস থেকে আবার তৈরি/হালনাগাদ</button>
-                <button type="button" class="button button-small pbk-do" data-do="save">✔ সেভ ও অনুমোদন</button>
-                <button type="button" class="button button-small pbk-do" data-do="del">🗑 মুছুন</button>
-                <span class="description pbk-m"></span>
-            </details>
-        <?php endforeach; ?>
-        <?php foreach (array_slice($sh, 0, 30, true) as $id => $s) : ?>
+        <summary><b>📚 পোস্ট প্লেবুক</b> — নতুন পোস্টে কী কী প্রশ্ন আসতে পারে ও কী উত্তর যাবে</summary>
+        <p class="description" style="margin:6px 0"><b>আপনাকে কিছু অনুমোদন করতে হবে না।</b> নতুন পোস্ট দিলে AI নিজেই ক্যাটাগরি ঠিক করে ও সম্ভাব্য প্রশ্নের উত্তর লিখে রাখে। ফোন নম্বর ও ঠিকানা সবসময় ওয়েবসাইটের শাখা-তালিকা থেকে আসে। কিছু ভুল চোখে পড়লে শুধু তখনই নিচে ঠিক করুন।</p>
+
+        <h4 style="margin:12px 0 4px">১) সর্বশেষ পোস্টে কী উত্তর যাবে</h4>
+        <?php if (!$sh) : ?><p class="description">এখনো কোনো পোস্টের শিট নেই। নতুন পোস্ট দিলে ৫ মিনিটের মধ্যে এখানে আসবে।</p><?php endif; ?>
+        <?php foreach (array_slice($sh, 0, 30, true) as $id => $s) :
+            $res = 'বৃত্তির ফলাফল' === ($s['cat'] ?? ''); ?>
             <div style="border-top:1px solid #eee;padding:6px 0" data-pb="<?php echo esc_attr($id); ?>">
-                <b><?php echo esc_html((string) ($s['cat'] ?? '')); ?></b> · <span class="description"><?php echo esc_html(wp_date('d M H:i', (int) ($s['t'] ?? 0)) . ' · ' . ('ok' === ($s['status'] ?? '') ? '✔ অনুমোদিত' : 'স্বয়ংক্রিয়')); ?></span><br>
+                <b><?php echo esc_html((string) ($s['cat'] ?? '')); ?></b> · <span class="description"><?php echo esc_html(wp_date('d M H:i', (int) ($s['t'] ?? 0))); ?></span><br>
                 <span class="description"><?php echo esc_html((string) ($s['cap'] ?? '')); ?></span>
-                <textarea rows="4" style="width:100%;margin-top:4px"><?php foreach ((array) ($s['qa'] ?? array()) as $x) { echo esc_textarea('প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n"); } ?></textarea>
-                <button type="button" class="button button-small pb-do" data-do="save">✔ সেভ ও অনুমোদন</button>
-                <button type="button" class="button button-small pb-do" data-do="regen">🔄 আবার তৈরি</button>
-                <button type="button" class="button button-small pb-do" data-do="del">🗑 মুছুন</button>
-                <span class="description pb-m"></span>
+                <?php if ($res) : ?>
+                    <p class="description" style="margin:4px 0">🎓 ফলাফলের পোস্ট: কমেন্টের উত্তর ওয়েবসাইটের নোটিশ থেকে যায় (শাখা, লিংক, তারিখ সহ) — এখানে আলাদা কিছু ঠিক করার নেই।</p>
+                <?php elseif (empty($s['qa'])) : ?>
+                    <p class="description" style="margin:4px 0">এই ধরনের পোস্টে সাধারণত প্রশ্ন আসে না; কমেন্ট এলে AI সাধারণ নিয়মে উত্তর দেবে।</p>
+                <?php else : ?>
+                    <textarea rows="4" style="width:100%;margin-top:4px"><?php foreach ((array) ($s['qa'] ?? array()) as $x) { echo esc_textarea('প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n"); } ?></textarea>
+                    <button type="button" class="button button-small pb-do" data-do="save">✎ ঠিক করে সেভ</button>
+                    <button type="button" class="button button-small pb-do" data-do="regen">🔄 আবার তৈরি</button>
+                    <button type="button" class="button button-small pb-do" data-do="del">🗑 মুছুন</button>
+                    <span class="description pb-m"></span>
+                <?php endif; ?>
             </div>
         <?php endforeach; ?>
+
+        <h4 style="margin:14px 0 4px">২) ধরন অনুযায়ী সারাংশ</h4>
+        <p class="description" style="margin:2px 0 6px">কোন ধরনের পোস্টে কতগুলো কমেন্টের উত্তর গেছে। ৩ মাস বা এক বছর পরে কেউ কমেন্ট করলেও AI এই ইতিহাস ও ওয়েবসাইটের নোটিশ দেখে উত্তর দেয়।</p>
+        <?php foreach ($cnt as $ct => $np) : $stt = $stat[$ct] ?? array(); ?>
+            <p style="margin:2px 0">• <b><?php echo esc_html($ct); ?></b> — <?php echo esc_html((int) $np . 'টি পোস্ট' . (!empty($stt['n']) ? ' · ' . (int) $stt['n'] . 'টি কমেন্টের উত্তর গেছে (সর্বশেষ ' . wp_date('d M', (int) $stt['t']) . ')' : ' · সাধারণত প্রশ্ন আসে না')); ?></p>
+        <?php endforeach; ?>
+
+        <details style="margin-top:10px">
+            <summary>⚙ বিশেষজ্ঞদের জন্য: ধরন অনুযায়ী উত্তর-খাতা ও পুরনো পোস্ট ভাগ করা (সাধারণত লাগে না)</summary>
+            <p><button type="button" class="button" id="pb-fill">🗂 সর্বশেষ পোস্টগুলো ক্যাটাগরিতে ভাগ করুন</button> <span id="pb-st" class="description"><?php echo $cats ? esc_html(count($cats) . 'টি পোস্ট ভাগ করা আছে') : ''; ?></span></p>
+            <p><button type="button" class="button" id="pb-books">📖 ইতিহাস থেকে সব উত্তর-খাতা হালনাগাদ করুন</button> <span id="pb-bst" class="description"></span></p>
+            <?php foreach (sb_pb_cats() as $ct) : if ('বৃত্তির ফলাফল' === $ct || empty($cnt[$ct]) || empty($bks[$ct]['qa'])) { continue; } $bk = $bks[$ct]; ?>
+                <details style="border-top:1px solid #eee;padding:4px 0" data-cat="<?php echo esc_attr($ct); ?>">
+                    <summary>📖 <b><?php echo esc_html($ct); ?></b> — <?php echo esc_html(count((array) $bk['qa']) . 'টি প্রশ্ন-উত্তর'); ?></summary>
+                    <textarea rows="10" style="width:100%"><?php foreach ((array) $bk['qa'] as $x) { echo esc_textarea('প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n"); } ?></textarea>
+                    <button type="button" class="button button-small pbk-do" data-do="build">🔄 হালনাগাদ</button>
+                    <button type="button" class="button button-small pbk-do" data-do="save">✎ সেভ</button>
+                    <button type="button" class="button button-small pbk-do" data-do="del">🗑 মুছুন</button>
+                    <span class="description pbk-m"></span>
+                </details>
+            <?php endforeach; ?>
+        </details>
     </details>
     <script>
     (function(){var N='<?php echo esc_js($nonce); ?>';
@@ -437,15 +473,15 @@ function sb_pb_panel() {
         post({action:'sb_pb_backfill',after:after}).then(function(x){
           if(!x.success){b.disabled=false;st.textContent='❌ '+x.data;return;}
           loops++;after=x.data.next;
-          if(after&&loops<25){step();}else{b.disabled=false;st.textContent='✔ '+x.data.total+'টি পোস্ট ভাগ করা হয়েছে: '+Object.keys(x.data.counts).map(function(k){return k+' '+x.data.counts[k];}).join(' · ');}
+          if(after&&loops<25){step();}else{b.disabled=false;st.textContent='✔ '+x.data.total+'টি পোস্ট ভাগ করা হয়েছে';setTimeout(function(){location.reload();},1200);}
         }).catch(function(){b.disabled=false;st.textContent='❌ সংযোগ ব্যর্থ, আবার চাপুন (যা ভাগ হয়েছে তা সেভ আছে)';});})();};}
-    document.querySelectorAll('.pbk-do').forEach(function(btn){btn.onclick=function(){var row=btn.closest('[data-cat]'),m=row.querySelector('.pbk-m');m.textContent='⏳ (কয়েক মিনিট লাগতে পারে)…';
+    document.querySelectorAll('.pbk-do').forEach(function(btn){btn.onclick=function(){var row=btn.closest('[data-cat]'),m=row.querySelector('.pbk-m');m.textContent='⏳…';
       post({action:'sb_pb_book','do':btn.dataset.do,cat:row.dataset.cat,text:row.querySelector('textarea').value}).then(function(x){m.textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success&&btn.dataset.do!=='save'){setTimeout(function(){location.reload();},1200);}}).catch(function(){m.textContent='❌ সংযোগ ব্যর্থ';});};});
     var bb=document.getElementById('pb-books');
-    if(bb){bb.onclick=function(){var b=this,st=document.getElementById('pb-bst'),rows=[].slice.call(document.querySelectorAll('[data-cat]')),i=0;b.disabled=true;
-      (function next(){if(i>=rows.length){b.disabled=false;st.textContent='✔ সব ক্যাটাগরি শেষ';setTimeout(function(){location.reload();},1200);return;}
-        var r=rows[i++];st.textContent='⏳ '+r.dataset.cat+' ('+i+'/'+rows.length+')…';
-        post({action:'sb_pb_book','do':'build',cat:r.dataset.cat}).then(function(){next();}).catch(function(){next();});})();};}
+    if(bb){bb.onclick=function(){var b=this,st=document.getElementById('pb-bst'),cats=<?php echo wp_json_encode(array_values(array_filter(sb_pb_cats(), function ($c) use ($cnt) { return 'বৃত্তির ফলাফল' !== $c && !empty($cnt[$c]); }))); ?>,i=0;b.disabled=true;
+      (function next(){if(i>=cats.length){b.disabled=false;st.textContent='✔ শেষ';setTimeout(function(){location.reload();},1200);return;}
+        var c=cats[i++];st.textContent='⏳ '+c+' ('+i+'/'+cats.length+')…';
+        post({action:'sb_pb_book','do':'build',cat:c}).then(function(){next();}).catch(function(){next();});})();};}
     document.querySelectorAll('.pb-do').forEach(function(btn){btn.onclick=function(){var row=btn.closest('[data-pb]'),m=row.querySelector('.pb-m');m.textContent='⏳…';
       post({action:'sb_pb_sheet','do':btn.dataset.do,post:row.dataset.pb,text:row.querySelector('textarea').value}).then(function(x){m.textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success&&btn.dataset.do!=='save'){setTimeout(function(){location.reload();},900);}});};});
     })();
