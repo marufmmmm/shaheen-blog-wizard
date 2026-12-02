@@ -13,16 +13,42 @@ function sb_pb_cats() {
     return array('বৃত্তির ফলাফল', 'বৃত্তি পরীক্ষা বিজ্ঞপ্তি', 'ভর্তি', 'ক্যাডেট কোচিং', 'নিয়োগ বিজ্ঞপ্তি', 'বই/পণ্য', 'ইভেন্ট/অনুষ্ঠান', 'নোটিশ/ছুটি', 'শিক্ষামূলক ভিডিও', 'ক্যাম্পাস/ছবি', 'অন্যান্য');
 }
 
-/** One AI call that must answer with JSON. */
-function sb_pb_ai($system, $user, $max = 1200) {
+/** Flat price (USD, billed) of every playbook action. Editable in the playbook's advanced section. The bill shows only the plain action name. */
+function sb_pb_fee_defaults() {
+    return array('fetch' => 0.005, 'make' => 0.02, 'more' => 0.01, 'book' => 0.03, 'classify' => 0.01);
+}
+function sb_pb_fee_labels() {
+    return array('fetch' => 'সর্বশেষ পোস্ট আনা', 'make' => 'পোস্টের প্রশ্ন-উত্তর প্রস্তুত', 'more' => 'পোস্টে আরও প্রশ্ন-উত্তর যোগ', 'book' => 'ধরন অনুযায়ী উত্তর-খাতা হালনাগাদ', 'classify' => 'পোস্ট ধরন অনুযায়ী সাজানো');
+}
+function sb_pb_fee($k) {
+    $d = sb_pb_fee_defaults();
+    $o = (array) get_option('sb_pb_fees', array());
+    return isset($o[$k]) ? max(0.0, (float) $o[$k]) : (float) ($d[$k] ?? 0);
+}
+/** Action without an AI call (e.g. fetching posts): one plain ledger row at the flat price. */
+function sb_pb_charge($k, $note = '') {
+    $fee = sb_pb_fee($k);
+    if ($fee <= 0 || !function_exists('sb_ledger_add')) {
+        return;
+    }
+    $GLOBALS['sb_bill_override'] = $fee;
+    $GLOBALS['sb_ledger_note']   = $note;
+    sb_ledger_add(0, 'pb_' . $k, 1, 0, 0.0);
+    unset($GLOBALS['sb_bill_override'], $GLOBALS['sb_ledger_note']);
+}
+
+/** One AI call that must answer with JSON. $fk = price key: the bill row is the flat price, the real cost is still recorded. */
+function sb_pb_ai($system, $user, $max = 1200, $fk = 'make') {
     if (!function_exists('csa_claude')) {
         return new WP_Error('sb_pb', 'AI engine is not loaded.');
     }
     $key = function_exists('sb_fbai_pick_model') ? sb_fbai_pick_model() : 'gpt-terra';
-    $res = csa_claude(array(array('role' => 'user', 'content' => $user)), $system, array('task' => 'chat', 'model_key' => $key, 'max_tokens' => $max, 'feature' => 'fb_playbook'));
+    $GLOBALS['sb_bill_override'] = sb_pb_fee($fk);
+    $res = csa_claude(array(array('role' => 'user', 'content' => $user)), $system, array('task' => 'chat', 'model_key' => $key, 'max_tokens' => $max, 'feature' => 'pb_' . $fk));
     if (is_wp_error($res) && 'gpt-terra' !== $key) {
-        $res = csa_claude(array(array('role' => 'user', 'content' => $user)), $system, array('task' => 'chat', 'model_key' => 'gpt-terra', 'max_tokens' => $max, 'feature' => 'fb_playbook'));
+        $res = csa_claude(array(array('role' => 'user', 'content' => $user)), $system, array('task' => 'chat', 'model_key' => 'gpt-terra', 'max_tokens' => $max, 'feature' => 'pb_' . $fk));
     }
+    unset($GLOBALS['sb_bill_override']);
     if (is_wp_error($res)) {
         return $res;
     }
@@ -49,7 +75,7 @@ function sb_pb_classify($items) {
         foreach ($chunk as $id => $cap) {
             $lines[] = $id . ' :: ' . mb_substr(preg_replace('/\s+/u', ' ', (string) $cap), 0, 280);
         }
-        $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পোস্টগুলোকে ক্যাটাগরিতে ভাগ করো। ক্যাটাগরি শুধু এগুলো: ' . implode(' | ', sb_pb_cats()) . '। আউটপুট শুধু JSON অবজেক্ট: {"পোস্টআইডি":"ক্যাটাগরি"}।', "প্রতিটি লাইন: পোস্টআইডি :: ক্যাপশন\n" . implode("\n", $lines), 1500);
+        $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পোস্টগুলোকে ক্যাটাগরিতে ভাগ করো। ক্যাটাগরি শুধু এগুলো: ' . implode(' | ', sb_pb_cats()) . '। আউটপুট শুধু JSON অবজেক্ট: {"পোস্টআইডি":"ক্যাটাগরি"}।', "প্রতিটি লাইন: পোস্টআইডি :: ক্যাপশন\n" . implode("\n", $lines), 1500, 'classify');
         if (is_wp_error($j) || !is_array($j)) {
             continue;
         }
@@ -283,7 +309,7 @@ function sb_pb_build_book($cat, $max_posts = 20) {
     if (!$pairs && '' === $oldt) {
         return array('qa' => array(), 'n' => 0, 'pairs' => 0);
     }
-    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পেজের "' . $cat . '" ধরনের পোস্টের উত্তর-খাতা বানাচ্ছ। নিচে (ক) বিদ্যমান খাতা (মালিকের ঠিক করা অংশ, এগুলো রাখো) ও (খ) আসল দর্শকের প্রশ্ন আর পেজের দেওয়া উত্তর। এগুলো থেকে সর্বোচ্চ ৪০টি আলাদা ধরনের প্রশ্ন ও সেরা উত্তর বানাও। নিয়ম: একই অর্থের প্রশ্ন একত্র করো, প্রশ্ন সাধারণ রূপে লেখো; উত্তরে কোনো ফোন নম্বর বা ঠিকানা রাখবে না (ওগুলো সবসময় ওয়েবসাইটের শাখা-তালিকা থেকে আসে; শাখা আছে কিনা ধরনের প্রশ্ন বাদ দাও); লিংক রাখা যায়; তারিখ বা চলতি ঘটনার ওপর নির্ভর করে এমন উত্তর বাদ দাও; ফি/দাম তখনই রাখো যখন পেজের উত্তরেই ছিল; শুদ্ধ বাংলা, ১-২ বাক্য। আউটপুট শুধু JSON: {"qa":[{"q":"...","a":"..."}]}', "(ক) বিদ্যমান খাতা:\n" . ('' !== $oldt ? $oldt : '(নেই)') . "\n(খ) ইতিহাস:\n" . implode("\n", $pairs), 3500);
+    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পেজের "' . $cat . '" ধরনের পোস্টের উত্তর-খাতা বানাচ্ছ। নিচে (ক) বিদ্যমান খাতা (মালিকের ঠিক করা অংশ, এগুলো রাখো) ও (খ) আসল দর্শকের প্রশ্ন আর পেজের দেওয়া উত্তর। এগুলো থেকে সর্বোচ্চ ৪০টি আলাদা ধরনের প্রশ্ন ও সেরা উত্তর বানাও। নিয়ম: একই অর্থের প্রশ্ন একত্র করো, প্রশ্ন সাধারণ রূপে লেখো; উত্তরে কোনো ফোন নম্বর বা ঠিকানা রাখবে না (ওগুলো সবসময় ওয়েবসাইটের শাখা-তালিকা থেকে আসে; শাখা আছে কিনা ধরনের প্রশ্ন বাদ দাও); লিংক রাখা যায়; তারিখ বা চলতি ঘটনার ওপর নির্ভর করে এমন উত্তর বাদ দাও; ফি/দাম তখনই রাখো যখন পেজের উত্তরেই ছিল; শুদ্ধ বাংলা, ১-২ বাক্য। আউটপুট শুধু JSON: {"qa":[{"q":"...","a":"..."}]}', "(ক) বিদ্যমান খাতা:\n" . ('' !== $oldt ? $oldt : '(নেই)') . "\n(খ) ইতিহাস:\n" . implode("\n", $pairs), 3500, 'book');
     if (is_wp_error($j)) {
         return $j;
     }
@@ -508,6 +534,21 @@ function sb_pb_card($id, $cap = '', $t = 0, $url = '') {
         'qa' => array_values((array) ($s['qa'] ?? array())), 'book' => $bk ? array_slice((array) $bk['qa'], 0, 15) : array(), 'bn' => $bk ? count((array) $bk['qa']) : 0, 'old' => $old);
 }
 
+add_action('wp_ajax_sb_pb_fees', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $o = array();
+    foreach (array_keys(sb_pb_fee_defaults()) as $k) {
+        if (isset($_POST['f_' . $k])) {
+            $o[$k] = max(0.0, min(1.0, (float) $_POST['f_' . $k]));
+        }
+    }
+    update_option('sb_pb_fees', $o, false);
+    wp_send_json_success('ok');
+});
+
 add_action('wp_ajax_sb_pb_recent', function () {   // the newest N posts of the Page, each with its sheet (if any)
     check_ajax_referer('sb_admin', 'nonce');
     if (!current_user_can('manage_options')) {
@@ -515,6 +556,9 @@ add_action('wp_ajax_sb_pb_recent', function () {   // the newest N posts of the 
     }
     @set_time_limit(60);
     $n     = max(1, min(10, (int) ($_POST['n'] ?? 5)));
+    if (empty($_POST['auto'])) {
+        sb_pb_charge('fetch', 'সর্বশেষ পোস্ট আনা');   // the page opening by itself is free; pressing the button is the action
+    }
     $pages = (array) sb_fbpub_pages();
     $pid   = (string) key($pages);
     if ('' === $pid) {
@@ -588,7 +632,7 @@ add_action('wp_ajax_sb_pb_more', function () {   // ask AI for MORE questions + 
         $hist .= 'প্র: ' . $x['q'] . "\n";
     }
     $u .= "--- এই পোস্টে আগে থেকেই আছে (এগুলো আবার লিখবে না) ---\n" . ('' !== $have ? $have : '(নেই)') . "--- আগে এই ধরনের পোস্টে দর্শকরা যা জিজ্ঞেস করেছে ---\n" . ('' !== $hist ? $hist : '(জানা নেই)');
-    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পোস্টে আরও সম্ভাব্য প্রশ্ন ও উত্তর লিখছ। নিয়ম: তথ্য শুধু ক্যাপশন, ছবি/ভিডিও ও লিংক থেকে; ফি, দাম, তারিখ, সংখ্যা, ফোন, ঠিকানা বানাবে না; তথ্য না থাকলে সেই প্রশ্ন লিখবে না। বই/পণ্যের দাম ক্যাপশনে না থাকলে উত্তর: "দাম ও অর্ডারের জন্য ইনবক্সে বা হোয়াটসঅ্যাপে যোগাযোগ করুন: https://wa.me/8801622222111"। আগের প্রশ্নগুলোর সাথে মিলে এমন প্রশ্ন নয়, নতুন ধরনের ৩-৫টি। ১-২ বাক্য, আন্তরিক শুদ্ধ বাংলা। আউটপুট শুধু JSON: {"qa":[{"q":"...","a":"..."}]}', $u, 1400);
+    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পোস্টে আরও সম্ভাব্য প্রশ্ন ও উত্তর লিখছ। নিয়ম: তথ্য শুধু ক্যাপশন, ছবি/ভিডিও ও লিংক থেকে; ফি, দাম, তারিখ, সংখ্যা, ফোন, ঠিকানা বানাবে না; তথ্য না থাকলে সেই প্রশ্ন লিখবে না। বই/পণ্যের দাম ক্যাপশনে না থাকলে উত্তর: "দাম ও অর্ডারের জন্য ইনবক্সে বা হোয়াটসঅ্যাপে যোগাযোগ করুন: https://wa.me/8801622222111"। আগের প্রশ্নগুলোর সাথে মিলে এমন প্রশ্ন নয়, নতুন ধরনের ৩-৫টি। ১-২ বাক্য, আন্তরিক শুদ্ধ বাংলা। আউটপুট শুধু JSON: {"qa":[{"q":"...","a":"..."}]}', $u, 1400, 'more');
     if (is_wp_error($j)) {
         wp_send_json_error($j->get_error_message());
     }
@@ -715,6 +759,22 @@ function sb_pb_panel() {
 
         <details style="margin-top:10px">
             <summary>⚙ বিশেষজ্ঞদের জন্য: ধরন অনুযায়ী উত্তর-খাতা ও পুরনো পোস্ট ভাগ করা (সাধারণত লাগে না)</summary>
+            <?php
+            global $wpdb;
+            $mt = 0.0; $mn = 0;
+            if (function_exists('sb_ledger_table')) {
+                $rg = function_exists('sb_month_range') ? sb_month_range(wp_date('Y-m')) : array(strtotime('first day of this month'), time());
+                $rw = $wpdb->get_row($wpdb->prepare('SELECT COUNT(*) n, COALESCE(SUM(bill_usd),0) s FROM ' . sb_ledger_table() . " WHERE t BETWEEN %d AND %d AND (feature LIKE 'pb\\_%%' OR feature LIKE 'agent\\_pb\\_%%')", $rg[0], $rg[1]), ARRAY_A);
+                $mt = (float) ($rw['s'] ?? 0); $mn = (int) ($rw['n'] ?? 0);
+            }
+            ?>
+            <div style="background:#f6f7f7;border:1px solid #dcdcde;padding:8px 10px;margin:6px 0">
+                <b>💵 প্রতিটি কাজের বিলের দাম (USD)</b> <span class="description">— বিলে শুধু কাজের নাম দেখায়। এই মাসে এই কাজগুলোয় মোট <?php echo esc_html(function_exists('sb_fmt_usd') ? sb_fmt_usd($mt) : '$' . round($mt, 3)); ?> (<?php echo (int) $mn; ?>বার)।</span><br>
+                <?php foreach (sb_pb_fee_labels() as $fk => $fl) : ?>
+                    <label style="display:inline-block;margin:4px 12px 0 0"><?php echo esc_html($fl); ?>: <input type="number" step="0.001" min="0" class="pb-fee" data-k="<?php echo esc_attr($fk); ?>" value="<?php echo esc_attr((string) sb_pb_fee($fk)); ?>" style="width:80px"></label>
+                <?php endforeach; ?>
+                <br><button type="button" class="button button-small" id="pb-fee-save" style="margin-top:4px">সেভ</button> <span class="description" id="pb-fee-m"></span>
+            </div>
             <p><button type="button" class="button" id="pb-fill">🗂 সর্বশেষ পোস্টগুলো ক্যাটাগরিতে ভাগ করুন</button> <span id="pb-st" class="description"><?php echo $cats ? esc_html(count($cats) . 'টি পোস্ট ভাগ করা আছে') : ''; ?></span></p>
             <p><button type="button" class="button" id="pb-books">📖 ইতিহাস থেকে সব উত্তর-খাতা হালনাগাদ করুন</button> <span id="pb-bst" class="description"></span></p>
             <?php foreach (sb_pb_cats() as $ct) : if ('বৃত্তির ফলাফল' === $ct || empty($cnt[$ct]) || empty($bks[$ct]['qa'])) { continue; } $bk = $bks[$ct]; ?>
@@ -795,16 +855,18 @@ function sb_pb_panel() {
         items.forEach(function(x){var r=el('div','border-top:1px solid #eee;padding:3px 0;white-space:pre-wrap');r.appendChild(el('b','','❓ '+x.q));if(!isRes||x.a){r.appendChild(el('div','','↳ '+x.a));}dt.appendChild(r);});
         box.appendChild(dt);}
     }
-    function loadCards(){var b=document.getElementById('pb-latest'),m=document.getElementById('pb-lm'),C=document.getElementById('pb-cards');if(!b){return;}b.disabled=true;m.textContent='⏳ ফেসবুক থেকে আনছি…';
-      post({action:'sb_pb_recent',n:document.getElementById('pb-n').value}).then(function(x){b.disabled=false;if(!x.success){m.textContent='❌ '+x.data;return;}
+    function loadCards(auto){var b=document.getElementById('pb-latest'),m=document.getElementById('pb-lm'),C=document.getElementById('pb-cards');if(!b){return;}b.disabled=true;m.textContent='⏳ ফেসবুক থেকে আনছি…';
+      post({action:'sb_pb_recent',n:document.getElementById('pb-n').value,auto:auto?1:0}).then(function(x){b.disabled=false;if(!x.success){m.textContent='❌ '+x.data;return;}
         m.textContent='✔ '+x.data.length+'টি পোস্ট এসেছে (নতুন থেকে পুরনো)';C.textContent='';
         x.data.forEach(function(p){var box=el('div','border:1px solid #d1d5db;border-radius:6px;padding:8px 10px;margin:8px 0;background:#fff');C.appendChild(box);drawCard(box,p);});
       }).catch(function(){b.disabled=false;m.textContent='❌ সংযোগ ব্যর্থ, আবার চাপুন';});}
-    if(lb){lb.onclick=loadCards;loadCards();}
+    if(lb){lb.onclick=function(){loadCards(false);};loadCards(true);}
     document.querySelectorAll('.pt-ex').forEach(function(e){e.onclick=function(){document.getElementById('pt-msg').value=e.textContent;document.getElementById('pt-go').click();};});
     var tg=document.getElementById('pt-go');
     if(tg){tg.onclick=function(){var o=document.getElementById('pt-out');tg.disabled=true;o.textContent='⏳ উত্তর তৈরি হচ্ছে…';
       post({action:'sb_pb_test',post:document.getElementById('pt-post').value,msg:document.getElementById('pt-msg').value}).then(function(x){tg.disabled=false;o.textContent=x.success?'🤖 '+x.data:'❌ '+x.data;}).catch(function(){tg.disabled=false;o.textContent='❌ সংযোগ ব্যর্থ';});};}
+    var fs=document.getElementById('pb-fee-save');
+    if(fs){fs.onclick=function(){var d={action:'sb_pb_fees'};document.querySelectorAll('.pb-fee').forEach(function(i){d['f_'+i.dataset.k]=i.value;});post(d).then(function(x){document.getElementById('pb-fee-m').textContent=x.success?'✔ সেভ হয়েছে':'❌ '+x.data;});};}
     var f=document.getElementById('pb-fill');
     if(f){f.onclick=function(){var b=this,st=document.getElementById('pb-st'),after='',loops=0;b.disabled=true;
       (function step(){st.textContent='⏳ ভাগ হচ্ছে… ('+loops*40+'টি দেখা হয়েছে)';
