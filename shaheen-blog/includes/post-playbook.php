@@ -395,6 +395,57 @@ add_action('wp_ajax_sb_pb_sheet', function () {   // regen | del | save | ok
     wp_send_json_error('Unknown action.');
 });
 
+add_action('wp_ajax_sb_pb_latest', function () {   // bring the newest post(s) into the playbook right now
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    @set_time_limit(150);
+    $c     = sb_share_cfg();
+    $pages = (array) sb_fbpub_pages();
+    $pid   = (string) key($pages);
+    if ('' === $pid) {
+        wp_send_json_error('Page not connected.');
+    }
+    $tok = (string) $pages[$pid]['token'];
+    $p   = sb_share_graph($c, $pid . '/published_posts', array('fields' => 'id,created_time', 'limit' => 3), $tok);
+    if (is_wp_error($p)) {
+        wp_send_json_error($p->get_error_message());
+    }
+    $n = 0;
+    foreach ((array) ($p['data'] ?? array()) as $post) {
+        $id = (string) ($post['id'] ?? '');
+        if ('' !== $id && !sb_pb_sheet($id)) {
+            sb_pb_make($c, $tok, $id);
+            $n++;
+        }
+    }
+    wp_send_json_success($n ? $n . 'টি নতুন পোস্টের প্রশ্ন-উত্তর তৈরি হয়েছে।' : 'সর্বশেষ পোস্টগুলোর শিট আগেই তৈরি আছে।');
+});
+
+add_action('wp_ajax_sb_pb_test', function () {   // preview only: the reply the AI would give to a sample comment on a post (nothing is posted)
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    @set_time_limit(120);
+    $post  = preg_replace('/[^\w_]/', '', (string) ($_POST['post'] ?? ''));
+    $msg   = mb_substr(sanitize_textarea_field(wp_unslash((string) ($_POST['msg'] ?? ''))), 0, 600);
+    $pages = (array) sb_fbpub_pages();
+    $pid   = (string) key($pages);
+    if ('' === $post || '' === $msg || '' === $pid) {
+        wp_send_json_error('পোস্ট ও কমেন্ট দুটোই লাগবে।');
+    }
+    $r = sb_fbai_compose((string) $pages[$pid]['token'], $post, $msg, 'comment');
+    if (is_wp_error($r)) {
+        wp_send_json_error($r->get_error_message());
+    }
+    if (!empty($r['skip']) || '' === trim((string) ($r['reply'] ?? ''))) {
+        wp_send_json_success('(উত্তর যাবে না — ' . (string) ($r['why'] ?? 'কারণ নেই') . ')');
+    }
+    wp_send_json_success((string) $r['reply']);
+});
+
 /** Per category: how many answered comments, last answer date (from the log of automatic replies). */
 function sb_pb_cat_stats() {
     $st = array();
@@ -422,6 +473,17 @@ function sb_pb_panel() {
         <p class="description" style="margin:6px 0"><b>আপনাকে কিছু অনুমোদন করতে হবে না।</b> নতুন পোস্ট দিলে AI নিজেই ক্যাটাগরি ঠিক করে ও সম্ভাব্য প্রশ্নের উত্তর লিখে রাখে। ফোন নম্বর ও ঠিকানা সবসময় ওয়েবসাইটের শাখা-তালিকা থেকে আসে। কিছু ভুল চোখে পড়লে শুধু তখনই নিচে ঠিক করুন।</p>
 
         <h4 style="margin:12px 0 4px">১) সর্বশেষ পোস্টে কী উত্তর যাবে</h4>
+        <p><button type="button" class="button button-primary" id="pb-latest">🔄 সর্বশেষ পোস্ট আনুন ও প্রশ্ন-উত্তর তৈরি করুন</button> <span id="pb-lm" class="description">ফেসবুকে নতুন পোস্ট দেওয়ার পর এটা চাপলে এখনই এখানে আসবে (না চাপলেও ৫ মিনিটে নিজে আসে)।</span></p>
+        <?php if ($sh) : ?>
+        <div style="background:#f6f7f7;border:1px solid #dcdcde;padding:8px 10px;margin:6px 0">
+            <b>🧪 পরীক্ষা করে দেখুন: এই পোস্টে এমন কমেন্ট এলে কী উত্তর যাবে?</b> <span class="description">(শুধু দেখায়, ফেসবুকে কিছু যায় না)</span><br>
+            <select id="pt-post" style="max-width:100%;margin:4px 0"><?php foreach (array_slice($sh, 0, 30, true) as $id => $s0) { echo '<option value="' . esc_attr($id) . '">' . esc_html(wp_date('d M H:i', (int) ($s0['t'] ?? 0)) . ' · ' . ($s0['cat'] ?? '') . ' · ' . mb_substr((string) ($s0['cap'] ?? ''), 0, 60)) . '</option>'; } ?></select><br>
+            <input type="text" id="pt-msg" style="width:100%;max-width:560px" placeholder="যেমন: খুলনা শাখার ঠিকানা কী? / ভর্তি করতে চাই / বইয়ের দাম কত?">
+            <div style="margin:4px 0"><?php foreach (array('খুলনা শাখার ঠিকানা কী?', 'চট্টগ্রামে কয়টা ক্যাম্পাস?', 'ভর্তি করতে চাই', 'মাসিক খরচ কত?', 'বইয়ের দাম কত?', 'আমার এলাকায় শাখা আছে?') as $ex) { echo '<button type="button" class="button button-small pt-ex" style="margin:0 4px 4px 0">' . esc_html($ex) . '</button>'; } ?></div>
+            <button type="button" class="button" id="pt-go">উত্তর দেখুন</button>
+            <div id="pt-out" style="margin-top:6px;white-space:pre-wrap"></div>
+        </div>
+        <?php endif; ?>
         <?php if (!$sh) : ?><p class="description">এখনো কোনো পোস্টের শিট নেই। নতুন পোস্ট দিলে ৫ মিনিটের মধ্যে এখানে আসবে।</p><?php endif; ?>
         <?php foreach (array_slice($sh, 0, 30, true) as $id => $s) :
             $res = 'বৃত্তির ফলাফল' === ($s['cat'] ?? ''); ?>
@@ -467,6 +529,13 @@ function sb_pb_panel() {
     <script>
     (function(){var N='<?php echo esc_js($nonce); ?>';
     function post(d){d.nonce=N;return fetch(ajaxurl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(d)}).then(function(r){return r.json();});}
+    var lb=document.getElementById('pb-latest');
+    if(lb){lb.onclick=function(){var b=this,m=document.getElementById('pb-lm');b.disabled=true;m.textContent='⏳ আনছি… (১ মিনিট পর্যন্ত লাগতে পারে)';
+      post({action:'sb_pb_latest'}).then(function(x){b.disabled=false;m.textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success){setTimeout(function(){location.reload();},1200);}}).catch(function(){b.disabled=false;m.textContent='❌ সংযোগ ব্যর্থ, আবার চাপুন';});};}
+    document.querySelectorAll('.pt-ex').forEach(function(e){e.onclick=function(){document.getElementById('pt-msg').value=e.textContent;document.getElementById('pt-go').click();};});
+    var tg=document.getElementById('pt-go');
+    if(tg){tg.onclick=function(){var o=document.getElementById('pt-out');tg.disabled=true;o.textContent='⏳ উত্তর তৈরি হচ্ছে…';
+      post({action:'sb_pb_test',post:document.getElementById('pt-post').value,msg:document.getElementById('pt-msg').value}).then(function(x){tg.disabled=false;o.textContent=x.success?'🤖 '+x.data:'❌ '+x.data;}).catch(function(){tg.disabled=false;o.textContent='❌ সংযোগ ব্যর্থ';});};}
     var f=document.getElementById('pb-fill');
     if(f){f.onclick=function(){var b=this,st=document.getElementById('pb-st'),after='',loops=0;b.disabled=true;
       (function step(){st.textContent='⏳ ভাগ হচ্ছে… ('+loops*40+'টি দেখা হয়েছে)';
