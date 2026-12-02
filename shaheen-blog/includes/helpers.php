@@ -391,6 +391,7 @@ function sb_feature_labels() {
         'agent_pb_more' => 'পোস্টে আরও প্রশ্ন-উত্তর যোগ',
         'agent_pb_book' => 'ধরন অনুযায়ী উত্তর-খাতা হালনাগাদ',
         'agent_pb_classify' => 'পোস্ট ধরন অনুযায়ী সাজানো',
+        'agent_pb_draft' => 'ফ্ল্যাগের উত্তরের খসড়া',
         'agent_fb_playbook' => 'পোস্টের প্রশ্ন-উত্তর প্রস্তুত',
         'agent_seo'   => 'Site Agent — SEO',
         'agent_blog'  => 'Site Agent — ব্লগ লেখা',

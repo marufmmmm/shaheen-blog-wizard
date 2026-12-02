@@ -105,16 +105,18 @@ function sb_usd($credits) {
     return (float) $credits * sb_unit_billed();
 }
 
+const SB_SHOW_DOLLAR = false;   // code switch: amounts are shown as plain numbers, no "$" sign
 function sb_fmt_usd($usd) {
+    $d   = SB_SHOW_DOLLAR ? '$' : '';
     $usd = (float) $usd;
     if ($usd == 0) {
-        return '$0.00';
+        return $d . '0.00';
     }
     if ($usd < 0.1) {
         $f = number_format($usd, 4, '.', ',');   // up to 4 decimals: $0.0006, $0.0089
-        return '$' . ('0' === substr($f, -1) ? substr($f, 0, -1) : $f);
+        return $d . ('0' === substr($f, -1) ? substr($f, 0, -1) : $f);
     }
-    return '$' . number_format($usd, 2, '.', ',');
+    return $d . number_format($usd, 2, '.', ',');
 }
 
 function sb_money($credits) {

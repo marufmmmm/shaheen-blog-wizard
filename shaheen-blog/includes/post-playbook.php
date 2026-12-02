@@ -13,27 +13,10 @@ function sb_pb_cats() {
     return array('বৃত্তির ফলাফল', 'বৃত্তি পরীক্ষা বিজ্ঞপ্তি', 'ভর্তি', 'ক্যাডেট কোচিং', 'নিয়োগ বিজ্ঞপ্তি', 'বই/পণ্য', 'ইভেন্ট/অনুষ্ঠান', 'নোটিশ/ছুটি', 'শিক্ষামূলক ভিডিও', 'ক্যাম্পাস/ছবি', 'অন্যান্য');
 }
 
-/** Flat price (USD, billed) of every playbook action. Editable in the playbook's advanced section. The bill shows only the plain action name. */
-function sb_pb_fee_defaults() {
-    return array('fetch' => 0.005, 'make' => 0.007, 'more' => 0.0006, 'book' => 0.0089, 'classify' => 0.01);   // max 4 decimals; change here in code only
-}
+/** Playbook billing: the real cost of each AI call x 1.5 (set in code). */
+const SB_PB_MULT = 1.5;
 function sb_pb_fee_labels() {
-    return array('fetch' => 'সর্বশেষ পোস্ট আনা', 'make' => 'পোস্টের প্রশ্ন-উত্তর প্রস্তুত', 'more' => 'পোস্টে আরও প্রশ্ন-উত্তর যোগ', 'book' => 'ধরন অনুযায়ী উত্তর-খাতা হালনাগাদ', 'classify' => 'পোস্ট ধরন অনুযায়ী সাজানো');
-}
-function sb_pb_fee($k) {
-    $d = sb_pb_fee_defaults();
-    return round((float) ($d[$k] ?? 0), 4);
-}
-/** Action without an AI call (e.g. fetching posts): one plain ledger row at the flat price. */
-function sb_pb_charge($k, $note = '') {
-    $fee = sb_pb_fee($k);
-    if ($fee <= 0 || !function_exists('sb_ledger_add')) {
-        return;
-    }
-    $GLOBALS['sb_bill_override'] = $fee;
-    $GLOBALS['sb_ledger_note']   = $note;
-    sb_ledger_add(0, 'pb_' . $k, 1, 0, 0.0);
-    unset($GLOBALS['sb_bill_override'], $GLOBALS['sb_ledger_note']);
+    return array('fetch' => 'সর্বশেষ পোস্ট আনা', 'make' => 'পোস্টের প্রশ্ন-উত্তর প্রস্তুত', 'more' => 'পোস্টে আরও প্রশ্ন-উত্তর যোগ', 'book' => 'ধরন অনুযায়ী উত্তর-খাতা হালনাগাদ', 'classify' => 'পোস্ট ধরন অনুযায়ী সাজানো', 'draft' => 'ফ্ল্যাগের উত্তরের খসড়া');
 }
 
 /** One AI call that must answer with JSON. $fk = price key: the bill row is the flat price, the real cost is still recorded. */
@@ -42,12 +25,12 @@ function sb_pb_ai($system, $user, $max = 1200, $fk = 'make') {
         return new WP_Error('sb_pb', 'AI engine is not loaded.');
     }
     $key = function_exists('sb_fbai_pick_model') ? sb_fbai_pick_model() : 'gpt-terra';
-    $GLOBALS['sb_bill_override'] = sb_pb_fee($fk);
+    $GLOBALS['sb_mult_force'] = SB_PB_MULT;
     $res = csa_claude(array(array('role' => 'user', 'content' => $user)), $system, array('task' => 'chat', 'model_key' => $key, 'max_tokens' => $max, 'feature' => 'pb_' . $fk));
     if (is_wp_error($res) && 'gpt-terra' !== $key) {
         $res = csa_claude(array(array('role' => 'user', 'content' => $user)), $system, array('task' => 'chat', 'model_key' => 'gpt-terra', 'max_tokens' => $max, 'feature' => 'pb_' . $fk));
     }
-    unset($GLOBALS['sb_bill_override']);
+    unset($GLOBALS['sb_mult_force']);
     if (is_wp_error($res)) {
         return $res;
     }
@@ -540,9 +523,6 @@ add_action('wp_ajax_sb_pb_recent', function () {   // the newest N posts of the 
     }
     @set_time_limit(60);
     $n     = max(1, min(10, (int) ($_POST['n'] ?? 5)));
-    if (empty($_POST['auto'])) {
-        sb_pb_charge('fetch', 'সর্বশেষ পোস্ট আনা');   // the page opening by itself is free; pressing the button is the action
-    }
     $pages = (array) sb_fbpub_pages();
     $pid   = (string) key($pages);
     if ('' === $pid) {
@@ -551,6 +531,22 @@ add_action('wp_ajax_sb_pb_recent', function () {   // the newest N posts of the 
     $p = sb_share_graph(sb_share_cfg(), $pid . '/published_posts', array('fields' => 'id,message,created_time,permalink_url', 'limit' => $n), (string) $pages[$pid]['token']);
     if (is_wp_error($p)) {
         wp_send_json_error($p->get_error_message());
+    }
+    if (empty($_POST['auto'])) {   // button pressed: sort the posts that have no type yet (AI; the page opening by itself is free)
+        $cs = (array) get_option('sb_pb_cats', array());
+        $it = array();
+        foreach ((array) ($p['data'] ?? array()) as $x) {
+            $xid = (string) ($x['id'] ?? '');
+            if ('' !== $xid && !isset($cs[$xid]) && !sb_pb_sheet($xid) && '' !== trim((string) ($x['message'] ?? ''))) {
+                $it[$xid] = (string) $x['message'];
+            }
+        }
+        if ($it) {
+            foreach (sb_pb_classify($it) as $xid => $ct) {
+                $cs[$xid] = $ct;
+            }
+            update_option('sb_pb_cats', array_slice($cs, -1500, null, true), false);
+        }
     }
     $out = array();
     foreach ((array) ($p['data'] ?? array()) as $x) {
@@ -854,3 +850,24 @@ function sb_pb_panel() {
     </script>
     <?php
 }
+
+
+add_action('wp_ajax_sb_pb_flagdraft', function () {   // a draft answer for a flagged comment, for the owner's note only (never posted)
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    @set_time_limit(90);
+    $q    = mb_substr(sanitize_textarea_field(wp_unslash((string) ($_POST['q'] ?? ''))), 0, 600);
+    $post = preg_replace('/[^\w_]/', '', (string) ($_POST['post'] ?? ''));
+    $s    = '' !== $post ? sb_pb_sheet($post) : null;
+    if ('' === $q) {
+        wp_send_json_error('কমেন্ট নেই।');
+    }
+    $u = "--- ফ্ল্যাগ হওয়া কমেন্ট ---\n" . $q . "\n" . ($s && !empty($s['cap']) ? "--- পোস্টের ক্যাপশন ---\n" . $s['cap'] . "\n" : '');
+    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পেজের জন্য একটি কমেন্টের সম্ভাব্য উত্তরের খসড়া লিখছ, যেটা মালিক দেখে নিজের নোটে রাখবেন (এটা ফেসবুকে যাবে না)। নিয়ম: ১-৩ বাক্য, ভদ্র ও আন্তরিক শুদ্ধ বাংলা; ফি, তারিখ, ফোন, ঠিকানা বানাবে না; জানা না থাকলে ইনবক্সে বা হোয়াটসঅ্যাপে (https://wa.me/8801622222111) যোগাযোগের কথা বলো। আউটপুট শুধু JSON: {"a":"..."}', $u, 500, 'draft');
+    if (is_wp_error($j) || empty($j['a'])) {
+        wp_send_json_error(is_wp_error($j) ? $j->get_error_message() : 'খসড়া হয়নি।');
+    }
+    wp_send_json_success(mb_substr(trim((string) $j['a']), 0, 800));
+});
