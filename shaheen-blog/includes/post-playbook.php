@@ -15,15 +15,14 @@ function sb_pb_cats() {
 
 /** Flat price (USD, billed) of every playbook action. Editable in the playbook's advanced section. The bill shows only the plain action name. */
 function sb_pb_fee_defaults() {
-    return array('fetch' => 0.005, 'make' => 0.02, 'more' => 0.01, 'book' => 0.03, 'classify' => 0.01);
+    return array('fetch' => 0.005, 'make' => 0.007, 'more' => 0.0006, 'book' => 0.0089, 'classify' => 0.01);   // max 4 decimals; change here in code only
 }
 function sb_pb_fee_labels() {
     return array('fetch' => 'সর্বশেষ পোস্ট আনা', 'make' => 'পোস্টের প্রশ্ন-উত্তর প্রস্তুত', 'more' => 'পোস্টে আরও প্রশ্ন-উত্তর যোগ', 'book' => 'ধরন অনুযায়ী উত্তর-খাতা হালনাগাদ', 'classify' => 'পোস্ট ধরন অনুযায়ী সাজানো');
 }
 function sb_pb_fee($k) {
     $d = sb_pb_fee_defaults();
-    $o = (array) get_option('sb_pb_fees', array());
-    return isset($o[$k]) ? max(0.0, (float) $o[$k]) : (float) ($d[$k] ?? 0);
+    return round((float) ($d[$k] ?? 0), 4);
 }
 /** Action without an AI call (e.g. fetching posts): one plain ledger row at the flat price. */
 function sb_pb_charge($k, $note = '') {
@@ -534,21 +533,6 @@ function sb_pb_card($id, $cap = '', $t = 0, $url = '') {
         'qa' => array_values((array) ($s['qa'] ?? array())), 'book' => $bk ? array_slice((array) $bk['qa'], 0, 15) : array(), 'bn' => $bk ? count((array) $bk['qa']) : 0, 'old' => $old);
 }
 
-add_action('wp_ajax_sb_pb_fees', function () {
-    check_ajax_referer('sb_admin', 'nonce');
-    if (!current_user_can('manage_options')) {
-        wp_send_json_error('No permission.');
-    }
-    $o = array();
-    foreach (array_keys(sb_pb_fee_defaults()) as $k) {
-        if (isset($_POST['f_' . $k])) {
-            $o[$k] = max(0.0, min(1.0, (float) $_POST['f_' . $k]));
-        }
-    }
-    update_option('sb_pb_fees', $o, false);
-    wp_send_json_success('ok');
-});
-
 add_action('wp_ajax_sb_pb_recent', function () {   // the newest N posts of the Page, each with its sheet (if any)
     check_ajax_referer('sb_admin', 'nonce');
     if (!current_user_can('manage_options')) {
@@ -759,22 +743,6 @@ function sb_pb_panel() {
 
         <details style="margin-top:10px">
             <summary>⚙ বিশেষজ্ঞদের জন্য: ধরন অনুযায়ী উত্তর-খাতা ও পুরনো পোস্ট ভাগ করা (সাধারণত লাগে না)</summary>
-            <?php
-            global $wpdb;
-            $mt = 0.0; $mn = 0;
-            if (function_exists('sb_ledger_table')) {
-                $rg = function_exists('sb_month_range') ? sb_month_range(wp_date('Y-m')) : array(strtotime('first day of this month'), time());
-                $rw = $wpdb->get_row($wpdb->prepare('SELECT COUNT(*) n, COALESCE(SUM(bill_usd),0) s FROM ' . sb_ledger_table() . " WHERE t BETWEEN %d AND %d AND (feature LIKE 'pb\\_%%' OR feature LIKE 'agent\\_pb\\_%%')", $rg[0], $rg[1]), ARRAY_A);
-                $mt = (float) ($rw['s'] ?? 0); $mn = (int) ($rw['n'] ?? 0);
-            }
-            ?>
-            <div style="background:#f6f7f7;border:1px solid #dcdcde;padding:8px 10px;margin:6px 0">
-                <b>💵 প্রতিটি কাজের বিলের দাম (USD)</b> <span class="description">— বিলে শুধু কাজের নাম দেখায়। এই মাসে এই কাজগুলোয় মোট <?php echo esc_html(function_exists('sb_fmt_usd') ? sb_fmt_usd($mt) : '$' . round($mt, 3)); ?> (<?php echo (int) $mn; ?>বার)।</span><br>
-                <?php foreach (sb_pb_fee_labels() as $fk => $fl) : ?>
-                    <label style="display:inline-block;margin:4px 12px 0 0"><?php echo esc_html($fl); ?>: <input type="number" step="0.001" min="0" class="pb-fee" data-k="<?php echo esc_attr($fk); ?>" value="<?php echo esc_attr((string) sb_pb_fee($fk)); ?>" style="width:80px"></label>
-                <?php endforeach; ?>
-                <br><button type="button" class="button button-small" id="pb-fee-save" style="margin-top:4px">সেভ</button> <span class="description" id="pb-fee-m"></span>
-            </div>
             <p><button type="button" class="button" id="pb-fill">🗂 সর্বশেষ পোস্টগুলো ক্যাটাগরিতে ভাগ করুন</button> <span id="pb-st" class="description"><?php echo $cats ? esc_html(count($cats) . 'টি পোস্ট ভাগ করা আছে') : ''; ?></span></p>
             <p><button type="button" class="button" id="pb-books">📖 ইতিহাস থেকে সব উত্তর-খাতা হালনাগাদ করুন</button> <span id="pb-bst" class="description"></span></p>
             <?php foreach (sb_pb_cats() as $ct) : if ('বৃত্তির ফলাফল' === $ct || empty($cnt[$ct]) || empty($bks[$ct]['qa'])) { continue; } $bk = $bks[$ct]; ?>
@@ -865,8 +833,6 @@ function sb_pb_panel() {
     var tg=document.getElementById('pt-go');
     if(tg){tg.onclick=function(){var o=document.getElementById('pt-out');tg.disabled=true;o.textContent='⏳ উত্তর তৈরি হচ্ছে…';
       post({action:'sb_pb_test',post:document.getElementById('pt-post').value,msg:document.getElementById('pt-msg').value}).then(function(x){tg.disabled=false;o.textContent=x.success?'🤖 '+x.data:'❌ '+x.data;}).catch(function(){tg.disabled=false;o.textContent='❌ সংযোগ ব্যর্থ';});};}
-    var fs=document.getElementById('pb-fee-save');
-    if(fs){fs.onclick=function(){var d={action:'sb_pb_fees'};document.querySelectorAll('.pb-fee').forEach(function(i){d['f_'+i.dataset.k]=i.value;});post(d).then(function(x){document.getElementById('pb-fee-m').textContent=x.success?'✔ সেভ হয়েছে':'❌ '+x.data;});};}
     var f=document.getElementById('pb-fill');
     if(f){f.onclick=function(){var b=this,st=document.getElementById('pb-st'),after='',loops=0;b.disabled=true;
       (function step(){st.textContent='⏳ ভাগ হচ্ছে… ('+loops*40+'টি দেখা হয়েছে)';

@@ -111,7 +111,8 @@ function sb_fmt_usd($usd) {
         return '$0.00';
     }
     if ($usd < 0.1) {
-        return '$' . number_format($usd, 3, '.', ',');
+        $f = number_format($usd, 4, '.', ',');   // up to 4 decimals: $0.0006, $0.0089
+        return '$' . ('0' === substr($f, -1) ? substr($f, 0, -1) : $f);
     }
     return '$' . number_format($usd, 2, '.', ',');
 }
