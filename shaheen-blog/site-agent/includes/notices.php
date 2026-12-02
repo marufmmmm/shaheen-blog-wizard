@@ -1610,7 +1610,7 @@ function csa_sn_table_facts( $label, $body ) {
 	$grade = array();
 	$ser   = array();
 	foreach ( $rows as $c ) {
-		if ( count( $c ) !== count( $hd ) ) {
+		if ( count( $c ) > count( $hd ) || count( $c ) < count( $hd ) - 1 ) {   // one short is only a blank last cell (e.g. no merit position)
 			$bad_w++;
 		}
 		if ( $ix['roll'] >= 0 && '' !== ( $c[ $ix['roll'] ] ?? '' ) ) {
