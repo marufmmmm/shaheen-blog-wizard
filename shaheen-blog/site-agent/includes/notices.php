@@ -1452,26 +1452,123 @@ function csa_sn_en( $t ) {
 	return strtr( (string) $t, array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) );
 }
 
-/** Pages of a PDF that lives in this site's uploads; 0 when unknown (a Drive link, an unreadable or packed file). */
-function csa_sn_pdf_pages( $url ) {
-	$up  = wp_upload_dir();
-	$url = rawurldecode( (string) $url );
-	if ( 0 !== strpos( $url, $up['baseurl'] ) || '.pdf' !== strtolower( substr( $url, -4 ) ) ) {
-		return 0;
-	}
-	$path = $up['basedir'] . substr( $url, strlen( $up['baseurl'] ) );
+/** Pages of a PDF file on disk, counted by code (also inside compressed object streams); 0 when it cannot tell. */
+function csa_sn_pdf_pages_file( $path ) {
 	if ( ! is_readable( $path ) || filesize( $path ) > 30 * 1024 * 1024 ) {
 		return 0;
 	}
 	$raw  = (string) file_get_contents( $path );
 	$best = 0;
-	if ( preg_match_all( '#/Type\s*/Pages\b[^>]*?/Count\s+(\d+)#s', $raw, $m ) ) {
-		$best = max( array_map( 'intval', $m[1] ) );
+	$scan = function ( $t ) use ( &$best ) {
+		if ( preg_match_all( '#/Type\s*/Pages\b[^>]*?/Count\s+(\d+)#s', $t, $m ) || preg_match_all( '#/Count\s+(\d+)[^>]*?/Type\s*/Pages\b#s', $t, $m ) ) {
+			$best = max( $best, max( array_map( 'intval', $m[1] ) ) );
+		}
+	};
+	$scan( $raw );
+	if ( ! $best && preg_match_all( '#stream\r?\n(.*?)\r?\nendstream#s', $raw, $sm ) ) {   // a modern PDF keeps its page tree packed
+		foreach ( array_slice( $sm[1], 0, 300 ) as $st ) {
+			$un = @gzuncompress( $st, 4 * 1024 * 1024 );
+			if ( false !== $un ) {
+				$scan( $un );
+				if ( $best ) {
+					break;
+				}
+			}
+		}
 	}
 	if ( ! $best ) {
 		$best = (int) preg_match_all( '#/Type\s*/Page(?![s\w])#', $raw );
 	}
 	return $best;
+}
+
+/** A PDF of this site's uploads or a Drive link -> a temporary local copy (caller deletes it); '' when it cannot be fetched. */
+function csa_sn_pdf_local( $url, &$is_tmp ) {
+	$is_tmp = false;
+	$up     = wp_upload_dir();
+	$u      = rawurldecode( trim( (string) $url ) );
+	if ( 0 === strpos( $u, $up['baseurl'] ) && '.pdf' === strtolower( substr( $u, -4 ) ) ) {
+		return $up['basedir'] . substr( $u, strlen( $up['baseurl'] ) );
+	}
+	if ( ! preg_match( '#drive\.google\.com/#', $u ) ) {
+		return '';
+	}
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	$tmp = download_url( csa_sn_drive( $u ), 60 );
+	if ( is_wp_error( $tmp ) ) {
+		return '';
+	}
+	if ( filesize( $tmp ) < 100 || filesize( $tmp ) > 12 * 1024 * 1024 || '%PDF' !== file_get_contents( $tmp, false, null, 0, 4 ) ) {
+		@unlink( $tmp );
+		return '';
+	}
+	$is_tmp = true;
+	return $tmp;
+}
+
+/** Pages of a PDF (this site's file or a Drive link, fetched by the server itself); 0 when unknown. Cached for 6 hours. */
+function csa_sn_pdf_pages( $url ) {
+	$ck = 'csa_pp_' . md5( (string) $url );
+	$c  = get_transient( $ck );
+	if ( false !== $c ) {
+		return (int) $c;
+	}
+	$path = csa_sn_pdf_local( $url, $tmp );
+	if ( '' === $path ) {
+		return 0;
+	}
+	$n = csa_sn_pdf_pages_file( $path );
+	if ( $tmp ) {
+		@unlink( $path );
+	}
+	if ( $n ) {
+		set_transient( $ck, $n, 6 * HOUR_IN_SECONDS );
+	}
+	return $n;
+}
+
+/** The AI only COPIES the tables of a PDF (never counts); code turns them into the same " | " table text the notice uses, so code can count them. Returns [[label, body], ...] or []. */
+function csa_sn_pdf_tables( $url ) {
+	$ck = 'csa_pt_' . md5( (string) $url );
+	$c  = get_transient( $ck );
+	if ( is_array( $c ) ) {
+		return $c;
+	}
+	if ( ! function_exists( 'sb_share_gemini' ) || ! function_exists( 'sb_share_cfg' ) ) {
+		return array();
+	}
+	$cfg = sb_share_cfg();
+	if ( empty( $cfg['gem_key'] ) ) {
+		return array();
+	}
+	$path = csa_sn_pdf_local( $url, $tmp );
+	if ( '' === $path ) {
+		return array();
+	}
+	$sys = 'You copy the tables of a Bangladeshi school result PDF. Return ONLY JSON: {"tables":[{"class":"the class or list name as written above the table, e.g. দ্বিতীয় শ্রেণি, or empty","header":["column titles exactly as written"],"rows":[["cell","cell"]]}]}. Copy EVERY row of EVERY table in the order they appear, page after page, with the cell texts exactly as written (Bangla digits stay Bangla). Never skip, merge, summarise, reorder or invent a row. Do not count anything. If a table continues on the next page it is the same table. Ignore headings that are not tables.';
+	$GLOBALS['sb_mult_force'] = 1.5;
+	$GLOBALS['sb_share_feat'] = 'notice_pdf';
+	$r = sb_share_gemini( $cfg, $sys, 'Copy all tables of this PDF.', $path, false, 'application/pdf' );
+	unset( $GLOBALS['sb_mult_force'], $GLOBALS['sb_share_feat'] );
+	if ( $tmp ) {
+		@unlink( $path );
+	}
+	$out = array();
+	foreach ( (array) ( $r['tables'] ?? array() ) as $t ) {
+		$hd = array_map( 'sanitize_text_field', array_map( 'strval', (array) ( $t['header'] ?? array() ) ) );
+		if ( ! $hd || empty( $t['rows'] ) ) {
+			continue;
+		}
+		$ln = array( implode( ' | ', $hd ) );
+		foreach ( (array) $t['rows'] as $row ) {
+			$ln[] = implode( ' | ', array_map( 'sanitize_text_field', array_map( 'strval', (array) $row ) ) );
+		}
+		$out[] = array( sanitize_text_field( (string) ( $t['class'] ?? '' ) ), implode( "\n", $ln ) );
+	}
+	if ( $out ) {
+		set_transient( $ck, $out, 6 * HOUR_IN_SECONDS );
+	}
+	return $out;
 }
 
 /** One result table body -> counts made by code: rows, grade split, duplicates, serial gaps, the first three rows. */
@@ -1542,7 +1639,7 @@ function csa_sn_table_facts( $label, $body ) {
 }
 
 /** Everything countable in a notice, counted by code: classes, rows, grade split, PDF pages, totals, and any mismatch with the cards. */
-function csa_sn_factsheet( $d ) {
+function csa_sn_factsheet( $d, $deep = true ) {
 	$lines   = array();
 	$allowed = array();
 	$warn    = array();
@@ -1579,10 +1676,30 @@ function csa_sn_factsheet( $d ) {
 			}
 		}
 	}
+	if ( ! $cls && $deep ) {   // a notice with only a PDF (e.g. a Drive link): the server reads the PDF itself, the AI copies the tables, code counts them
+		foreach ( (array) ( $d['blocks'] ?? array() ) as $b ) {
+			if ( 'buttons' !== ( $b['t'] ?? '' ) ) {
+				continue;
+			}
+			foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
+				if ( 'pdf' !== ( $it['kind'] ?? '' ) || '' === trim( (string) ( $it['url'] ?? '' ) ) ) {
+					continue;
+				}
+				foreach ( csa_sn_pdf_tables( $it['url'] ) as $tb ) {
+					$f = csa_sn_table_facts( $tb[0], $tb[1] );
+					if ( $f ) {
+						$f['pages'] = 0;
+						$f['from_pdf'] = 1;
+						$cls[]      = $f;
+					}
+				}
+			}
+		}
+	}
 	$gt = array();
 	foreach ( $cls as $f ) {
 		$nm = trim( $f['label'] ) ?: 'তালিকা';
-		$ln = $nm . ': মোট ' . csa_sn_bn( $f['n'] ) . ' জন (ছকের সারি গুনে)';
+		$ln = $nm . ': মোট ' . csa_sn_bn( $f['n'] ) . ' জন (' . ( ! empty( $f['from_pdf'] ) ? 'PDF-এর ছক নকল করে কোড গুনেছে' : 'ছকের সারি গুনে' ) . ')';
 		$allowed[ $f['n'] ] = 1;
 		$all += $f['n'];
 		if ( $f['grade'] ) {
@@ -1897,7 +2014,7 @@ add_action( 'wp_ajax_csa_sn_audit', function () {
 		if ( ! is_array( $d ) || empty( $d['blocks'] ) ) {
 			continue;
 		}
-		$fs  = csa_sn_factsheet( $d );
+		$fs  = csa_sn_factsheet( $d, false );
 		$bad = csa_sn_count_guard( array( 'summary' => $d['summary'] ?? '', 'intro' => $d['intro'] ?? '', 'seo_d' => $d['seo_d'] ?? '' ), $fs['allowed'] );
 		$out[] = array( 'id' => $id, 'title' => get_the_title( $id ), 'facts' => $fs['text'], 'table_warn' => $fs['warn'], 'text_bad_numbers' => $bad );
 	}
