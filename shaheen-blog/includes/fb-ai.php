@@ -820,9 +820,25 @@ function sb_page_fbmemory() {
             <?php foreach (array_slice($sk, 0, 30) as $f) { echo '<p style="margin:6px 0;border-bottom:1px solid #eee;padding-bottom:4px"><span class="description">' . esc_html(wp_date('d M H:i', (int) $f['t'])) . ' · ' . esc_html((string) $f['from']) . '</span><br>' . esc_html((string) $f['q']) . '<br><b style="color:#92400e">কারণ:</b> ' . esc_html((string) $f['why']) . '</p>'; } ?>
         </details>
         <?php } ?>
-        <?php $fl = (array) get_option('sb_fbai_flags', array()); if ($fl) { ?>
-        <details style="background:#fff;border:1px solid #d1d5db;border-left:4px solid #dc2626;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>🚩 আপনার জন্য ফ্ল্যাগ (AI উত্তর দেয়নি) — <?php echo (int) count($fl); ?>টি</b></summary>
-            <?php foreach (array_slice($fl, 0, 20) as $f) { echo '<p style="margin:6px 0;border-bottom:1px solid #eee;padding-bottom:4px"><span class="description">' . esc_html(wp_date('d M H:i', (int) $f['t'])) . ' · ' . esc_html((string) $f['from']) . '</span><br>' . esc_html((string) $f['q']) . '</p>'; } ?>
+        <?php $fl = sb_fbai_flags_live(); if ($fl) { $nn_fl = wp_create_nonce('sb_admin'); ?>
+        <details open style="background:#fff;border:1px solid #d1d5db;border-left:4px solid #dc2626;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>🚩 আপনার জন্য ফ্ল্যাগ (AI উত্তর দেয়নি, দেবেও না) — <?php echo (int) count($fl); ?>টি</b></summary>
+            <p class="description" style="margin:6px 0">এই কমেন্টগুলো AI নিজে থেকে কখনো উত্তর দেয় না। প্রতিটি ৭ দিন থাকে, তারপর নিজে মুছে যায়। প্রতিটির নিচের ঘরে লিখে রাখুন এর উত্তর কী দেওয়া হয়েছে বা দেওয়া উচিত — এটা শুধু আপনার নোট হিসেবে সেভ থাকবে; আপনি বললে তবেই AI এগুলো থেকে শিখবে।</p>
+            <?php foreach (array_slice($fl, 0, 40) as $f) {
+                $pid_f = (string) ($f['post'] ?? '');
+                $pl    = '' !== $pid_f ? 'https://www.facebook.com/' . rawurlencode($pid_f) : '';
+                $cp    = (string) ($f['cid'] ?? '');
+                $cl_f  = '' !== $pl && '' !== $cp ? $pl . '?comment_id=' . rawurlencode(false !== strpos($cp, '_') ? substr($cp, strrpos($cp, '_') + 1) : $cp) : '';
+                $psh   = '' !== $pid_f && function_exists('sb_pb_sheet') ? sb_pb_sheet($pid_f) : null;
+                $left  = max(0, 7 - (int) floor((time() - (int) $f['t']) / DAY_IN_SECONDS));
+                $fid   = md5((string) ($f['cid'] ?? '') . '|' . (int) $f['t']);
+                echo '<div style="margin:8px 0;border-bottom:1px solid #eee;padding-bottom:6px" data-fl="' . esc_attr($fid) . '"><span class="description">' . esc_html(wp_date('d M H:i', (int) $f['t'])) . ' · ' . esc_html((string) $f['from']) . ' · আর ' . (int) $left . ' দিন থাকবে</span><br>' . esc_html((string) $f['q']) . '<br>';
+                if ('' !== (string) ($f['why'] ?? '')) { echo '<span class="description">কারণ: ' . esc_html((string) $f['why']) . '</span><br>'; }
+                if ($psh && !empty($psh['cap'])) { echo '<span class="description">📌 পোস্ট: ' . esc_html((string) $psh['cap']) . '</span><br>'; }
+                if ('' !== $pl) { echo '<a href="' . esc_url($pl) . '" target="_blank" rel="noopener">পোস্ট ↗</a> '; }
+                if ('' !== $cl_f) { echo '<a href="' . esc_url($cl_f) . '" target="_blank" rel="noopener">কমেন্ট ↗</a>'; }
+                echo '<textarea rows="2" class="fl-a" style="width:100%;margin-top:4px" placeholder="এর উত্তর কী দেওয়া হয়েছে / দেওয়া উচিত — এখানে লিখুন">' . esc_textarea((string) ($f['ans'] ?? '')) . '</textarea><button type="button" class="button button-small fl-save">✎ নোট সেভ</button> <span class="description fl-m"></span></div>';
+            } ?>
+            <script>document.querySelectorAll('[data-fl]').forEach(function(r){r.querySelector('.fl-save').onclick=function(){var m=r.querySelector('.fl-m');m.textContent='⏳…';fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,{method:'POST',credentials:'same-origin',body:new URLSearchParams({action:'sb_fbai_flagans',nonce:<?php echo wp_json_encode($nn_fl); ?>,id:r.dataset.fl,a:r.querySelector('.fl-a').value})}).then(function(x){return x.json();}).then(function(x){m.textContent=x.success?'✔ সেভ হয়েছে':'❌ '+x.data;});};});</script>
         </details>
         <?php } ?>
         <p>📥 যাচাই বাকি <b><?php echo (int) ($cnt['auto'] ?? 0); ?></b> · 🧠 মেমোরিতে <b><?php echo (int) ($cnt['ok'] + $cnt['edit']); ?></b> (✔ ঠিক <?php echo (int) $cnt['ok']; ?> · ✏ সংশোধিত <?php echo (int) $cnt['edit']; ?>)</p>
@@ -1009,11 +1025,44 @@ function sb_fbai_hold_reason($t) {
     return '';
 }
 
-function sb_fbai_flag($q, $from, $why, $post, $cid) {
+/** Flags of the last 7 days (older ones are dropped for good). */
+function sb_fbai_flags_live() {
     $f = get_option('sb_fbai_flags', array());
     $f = is_array($f) ? $f : array();
-    array_unshift($f, array('t' => time(), 'q' => mb_substr($q, 0, 400), 'from' => mb_substr($from, 0, 60), 'why' => $why, 'post' => $post, 'cid' => $cid));
-    update_option('sb_fbai_flags', array_slice($f, 0, 100), false);
+    $k = array_values(array_filter($f, function ($x) { return time() - (int) ($x['t'] ?? 0) < 7 * DAY_IN_SECONDS; }));
+    if (count($k) !== count($f)) {
+        update_option('sb_fbai_flags', $k, false);
+    }
+    return $k;
+}
+
+add_action('wp_ajax_sb_fbai_flagans', function () {   // the owner's note on a flagged comment (what was / should be answered); not used by the AI yet
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $id = preg_replace('/\W/', '', (string) ($_POST['id'] ?? ''));
+    $a  = mb_substr(sanitize_textarea_field(wp_unslash((string) ($_POST['a'] ?? ''))), 0, 1200);
+    $f  = (array) get_option('sb_fbai_flags', array());
+    foreach ($f as $i => $x) {
+        if (md5((string) ($x['cid'] ?? '') . '|' . (int) ($x['t'] ?? 0)) === $id) {
+            $f[$i]['ans'] = $a;
+            update_option('sb_fbai_flags', $f, false);
+            wp_send_json_success('ok');
+        }
+    }
+    wp_send_json_error('ফ্ল্যাগটি পাওয়া যায়নি (৭ দিন পার হয়ে মুছে গেছে?)');
+});
+
+function sb_fbai_flag($q, $from, $why, $post, $cid) {
+    $f = sb_fbai_flags_live();
+    foreach ($f as $x) {
+        if ('' !== (string) $cid && (string) ($x['cid'] ?? '') === (string) $cid) {
+            return;   // already flagged
+        }
+    }
+    array_unshift($f, array('t' => time(), 'q' => mb_substr($q, 0, 400), 'from' => mb_substr($from, 0, 60), 'why' => $why, 'post' => $post, 'cid' => $cid, 'ans' => ''));
+    update_option('sb_fbai_flags', array_slice($f, 0, 200), false);
     sb_fbai_day('flag');
 }
 
