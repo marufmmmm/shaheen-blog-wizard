@@ -1274,13 +1274,9 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                             $comment = true;
                         }
                     }
-                    $had = false;   // this person already got our reply under a comment in the last 2 days: no separate Messenger answer
-                    foreach ((array) get_option('sb_fbai_refs', array()) as $rf) {
-                        if (!empty($rf['cid']) && !empty($rf['from']) && time() - (int) ($rf['t'] ?? 0) < 2 * DAY_IN_SECONDS && mb_strtolower(trim((string) $rf['from'])) === mb_strtolower(trim($name))) { $had = true; break; }
-                    }
-                    if ($comment || $had) {
+                    if ($comment) {   // chat that started from a comment ("commented on…"): the comment reply is enough; every other message is answered as usual
                         $done[$mid] = time();
-                        sb_fbai_skiplog($msg, $name, 'কমেন্টে উত্তর পেয়েছে / কমেন্ট থেকে আসা — মেসেজে আলাদা উত্তর দেওয়া হয় না');
+                        sb_fbai_skiplog($msg, $name, 'কমেন্ট থেকে আসা চ্যাট — কমেন্টেই উত্তর দেওয়া হয়');
                         continue;
                     }
                     $hl = array();
