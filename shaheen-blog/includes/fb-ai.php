@@ -1182,6 +1182,9 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         sleep(mt_rand(1, 3));   // not a burst of replies
                         sb_fbai_day('rep');
                         sb_fbai_auto_log($msg, (string) $r['reply'], $r, (string) $post['id'], $cid, (string) ($cm['from']['name'] ?? ''), (string) ($w['id'] ?? ''), $pid);
+                        $th0 = (array) get_option('sb_fbai_threads', array());   // remember the thread: the user may answer our reply
+                        $th0[$cid] = array('pid' => $pid, 'post' => (string) $post['id'], 't0' => time(), 'n' => 1, 'q' => mb_substr($msg, 0, 300), 'a' => mb_substr((string) $r['reply'], 0, 400));
+                        update_option('sb_fbai_threads', array_slice($th0, -200, null, true), false);
                         $persist();
                     }
                     if ($cut) {
@@ -1190,6 +1193,55 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                 }
                 update_option('sb_fbai_cc', array_slice($cc, -400, null, true), false);
             }
+        }
+        if ((int) get_option('sb_fbai_auto_c', 0) && $sent < $max) {   // follow-up: a user answers OUR reply — at most 2 automatic answers per thread, questions only
+            $th = (array) get_option('sb_fbai_threads', array());
+            foreach ($th as $k => $x) {
+                if (time() - (int) ($x['t0'] ?? 0) > 2 * DAY_IN_SECONDS) { unset($th[$k]); }
+            }
+            $ids = array();
+            foreach ($th as $k => $x) {
+                if ((string) ($x['pid'] ?? '') === $pid && (int) ($x['n'] ?? 0) < 2) { $ids[] = (string) $k; }
+            }
+            $ids = array_slice($ids, -30);
+            if ($ids) {
+                $fu = sb_share_graph($c, '', array('ids' => implode(',', $ids), 'fields' => 'comments.order(chronological).limit(10){id,message,from,created_time}'), $tok);
+                if (!is_wp_error($fu)) {
+                    foreach ($ids as $k) {
+                        $cand = null;
+                        foreach ((array) ($fu[$k]['comments']['data'] ?? array()) as $rw) {
+                            if ((string) ($rw['from']['id'] ?? '') === $pid) { $cand = null; } else { $cand = $rw; }   // the newest user reply after our last one
+                        }
+                        $rid2 = (string) ($cand['id'] ?? '');
+                        $msg2 = trim((string) ($cand['message'] ?? ''));
+                        if (!$cand || '' === $rid2 || isset($done[$rid2]) || '' === $msg2 || strtotime((string) ($cand['created_time'] ?? '')) < (int) $th[$k]['t0']) { continue; }
+                        $nm2 = (string) ($cand['from']['name'] ?? '');
+                        if (sb_fbai_ignored($nm2, (string) ($cand['from']['id'] ?? ''))) { $done[$rid2] = time(); continue; }
+                        if ($sent >= $max || time() - $t0 > 70) { $more = true; continue; }
+                        $sr2 = sb_fbai_social_reason($msg2);   // thanks / praise / emoji: no further answer
+                        if ('' !== $sr2) { $done[$rid2] = time(); sb_fbai_skiplog($msg2, $nm2, 'ফলো-আপ: ' . $sr2); continue; }
+                        $ctx2 = 'এটি একই কমেন্ট-থ্রেডের ফলো-আপ। আগের প্রশ্ন: ' . $th[$k]['q'] . ' | আমাদের উত্তর: ' . $th[$k]['a'] . ' | প্রশ্নকারীর নতুন কথা: ' . mb_substr($msg2, 0, 600);
+                        $r2 = sb_fbai_compose($tok, (string) $th[$k]['post'], $ctx2, 'comment');
+                        if (is_wp_error($r2)) { $err = $r2->get_error_message(); continue; }
+                        $done[$rid2] = time();
+                        $persist();
+                        if (!empty($r2['skip']) || '' === trim((string) ($r2['reply'] ?? ''))) {
+                            sb_fbai_skiplog($msg2, $nm2, (string) ($r2['why'] ?? '') ?: 'ফলো-আপে উত্তর দরকার মনে হয়নি');
+                            if (!empty($r2['hold']) || false !== mb_strpos((string) ($r2['why'] ?? ''), 'অভিযোগ')) { sb_fbai_flag($msg2, $nm2, (string) ($r2['why'] ?? 'নেতিবাচক ফলো-আপ'), (string) $th[$k]['post'], $rid2); }
+                            continue;
+                        }
+                        $w2 = sb_fbpub_call($c, $rid2 . '/comments', array('message' => $r2['reply']), $tok);
+                        if (is_wp_error($w2)) { $err = 'ফলো-আপ পোস্ট হয়নি: ' . $w2->get_error_message(); unset($done[$rid2]); continue; }
+                        $sent++;
+                        sleep(mt_rand(1, 3));
+                        sb_fbai_day('rep');
+                        sb_fbai_auto_log($msg2, (string) $r2['reply'], $r2, (string) $th[$k]['post'], $rid2, $nm2, (string) ($w2['id'] ?? ''), $pid);
+                        $th[$k]['n'] = (int) $th[$k]['n'] + 1;
+                        $persist();
+                    }
+                }
+            }
+            update_option('sb_fbai_threads', $th, false);
         }
         if ((int) get_option('sb_fbai_auto_m', 0) && $sent < $max) {
             $m = sb_share_graph($c, $pid . '/conversations', array('fields' => 'id,updated_time,participants,messages.limit(6){id,message,from,created_time}', 'limit' => 25), $tok);
@@ -1221,6 +1273,15 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         if (preg_match('/created this chat because|commented on|কমেন্ট/iu', (string) ($mm['message'] ?? '')) && (string) ($mm['from']['id'] ?? '') !== $uid) {
                             $comment = true;
                         }
+                    }
+                    $had = false;   // this person already got our reply under a comment in the last 2 days: no separate Messenger answer
+                    foreach ((array) get_option('sb_fbai_refs', array()) as $rf) {
+                        if (!empty($rf['cid']) && !empty($rf['from']) && time() - (int) ($rf['t'] ?? 0) < 2 * DAY_IN_SECONDS && mb_strtolower(trim((string) $rf['from'])) === mb_strtolower(trim($name))) { $had = true; break; }
+                    }
+                    if ($comment || $had) {
+                        $done[$mid] = time();
+                        sb_fbai_skiplog($msg, $name, 'কমেন্টে উত্তর পেয়েছে / কমেন্ট থেকে আসা — মেসেজে আলাদা উত্তর দেওয়া হয় না');
+                        continue;
                     }
                     $hl = array();
                     foreach (array_reverse((array) ($v['messages']['data'] ?? array())) as $mm) {
