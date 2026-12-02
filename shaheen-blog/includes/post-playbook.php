@@ -143,6 +143,13 @@ function sb_pb_make($c, $tok, $post_id, $force = false) {
 function sb_pb_prompt($post_id, $msg = '') {
     $post_id = preg_replace('/[^\w_]/', '', (string) $post_id);
     $s = sb_pb_sheet($post_id);
+    if (!$s && '' !== $post_id && function_exists('sb_fbpub_pages')) {   // an older / boosted post that got its first comment: make its sheet now (once)
+        $pg = (array) sb_fbpub_pages();
+        $k  = (string) key($pg);
+        if ('' !== $k && !empty($pg[$k]['token'])) {
+            $s = sb_pb_make(sb_share_cfg(), (string) $pg[$k]['token'], $post_id);
+        }
+    }
     $cat = sb_pb_cat_of($post_id);
     $out = '';
     if ($s && !empty($s['qa']) && 'off' !== ($s['status'] ?? '') && 'বৃত্তির ফলাফল' !== $cat) {   // scholarship results are answered from the website notices (single source of truth)
@@ -409,7 +416,7 @@ function sb_pb_panel() {
                 <span class="description pbk-m"></span>
             </details>
         <?php endforeach; ?>
-        <?php foreach (array_slice($sh, 0, 15, true) as $id => $s) : ?>
+        <?php foreach (array_slice($sh, 0, 30, true) as $id => $s) : ?>
             <div style="border-top:1px solid #eee;padding:6px 0" data-pb="<?php echo esc_attr($id); ?>">
                 <b><?php echo esc_html((string) ($s['cat'] ?? '')); ?></b> · <span class="description"><?php echo esc_html(wp_date('d M H:i', (int) ($s['t'] ?? 0)) . ' · ' . ('ok' === ($s['status'] ?? '') ? '✔ অনুমোদিত' : 'স্বয়ংক্রিয়')); ?></span><br>
                 <span class="description"><?php echo esc_html((string) ($s['cap'] ?? '')); ?></span>
