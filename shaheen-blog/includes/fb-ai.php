@@ -711,6 +711,12 @@ add_action('wp_ajax_sb_fbai_mem', function () {
     $id   = preg_replace('/\W/', '', (string) ($_POST['id'] ?? ''));
     $a    = mb_substr(sanitize_textarea_field(wp_unslash((string) ($_POST['a'] ?? ''))), 0, 900);
     $q    = mb_substr(sanitize_textarea_field(wp_unslash((string) ($_POST['q'] ?? ''))), 0, 600);
+    if ('release_all' === $what) {   // every not-yet-checked automatic answer is fine: take them off the list, keep nothing in memory
+        $n0   = count($refs);
+        $refs = array_values(array_filter($refs, function ($r) { return 'auto' !== ($r['s'] ?? ''); }));
+        update_option('sb_fbai_refs', $refs, false);
+        wp_send_json_success($n0 - count($refs) . 'টি তালিকা থেকে সরানো হয়েছে।');
+    }
     if ('add' === $what) {
         if ('' === $q || '' === $a) {
             wp_send_json_error('প্রশ্ন ও উত্তর দুটোই লিখুন।');
@@ -813,6 +819,11 @@ function sb_page_fbmemory() {
         <?php } ?>
         <p>📥 যাচাই বাকি <b><?php echo (int) ($cnt['auto'] ?? 0); ?></b> · 🧠 মেমোরিতে <b><?php echo (int) ($cnt['ok'] + $cnt['edit']); ?></b> (✔ ঠিক <?php echo (int) $cnt['ok']; ?> · ✏ সংশোধিত <?php echo (int) $cnt['edit']; ?>)</p>
         <p class="description" style="max-width:720px">নিয়ম সহজ: <b>✔ ঠিক আছে</b> চাপলে উত্তর মেমোরিতে যায়, AI পরে সেভাবে লেখে। ভুল হলে <b>উত্তর বদলে "✏ সংশোধন করে সেভ"</b> চাপুন — মেমোরিতে নতুন উত্তর বসে আর ফেসবুকের কমেন্টও বদলে যায়। যেটা একদম লাগবে না সেটা <b>🗑 মুছুন</b>।</p>
+        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;margin:8px 0;max-width:720px">
+            <b>💡 সব উত্তর মেমোরিতে রাখার দরকার নেই</b>
+            <p class="description" style="margin:4px 0">"রাজেন্দ্রপুরে ফলাফল কবে?", "বইয়ের দাম কত?" — এই ধরনের উত্তর AI নিজেই ঠিক দেয়। ঠিক থাকলে <b>"✔ ঠিক ছিল — মেমোরিতে রাখার দরকার নেই"</b> চাপুন, উত্তরটা তালিকা থেকে সরে যাবে (ফেসবুকে যেমন আছে তেমনই থাকবে) আর মেমোরি ভারী হবে না। <b>"🧠 মেমোরিতে শেখাও"</b> চাপুন শুধু তখন, যখন উত্তরটা বিশেষ বা AI-কে এভাবেই লিখতে শেখাতে চান।</p>
+            <button type="button" class="button" id="fm2-rel">✔ যাচাই বাকি সবগুলো ঠিক ধরে তালিকা থেকে সরান</button> <span class="description">(ভুল থাকলে আগে সেগুলো সংশোধন করে নিন)</span>
+        </div>
         <p><select id="fm2-f" style="font-weight:600"><option value="pending">📥 যাচাই বাকি (AI-র দেওয়া উত্তর)</option><option value="mem">🧠 মেমোরি (ঠিক করা উত্তর — AI এগুলো থেকে শেখে)</option><option value="old">🗄 পুরোনো বাতিল</option></select>
             <input type="search" id="fm2-s" placeholder="খুঁজুন…" style="min-width:240px"> <span id="fm2-m" class="description"></span></p>
         <details style="margin-bottom:12px"><summary><b>➕ নতুন প্রশ্ন-উত্তর শেখান</b></summary>
@@ -836,12 +847,14 @@ function sb_page_fbmemory() {
                 var ta=el('textarea','width:100%;margin-top:4px');ta.rows=3;ta.value=r.a;c.appendChild(ta);
                 var row=el('div','margin-top:4px');
                 function mk(txt,st,ed){var bt=el('button','',txt);bt.className='button button-small'+(st==='ok'?' button-primary':'');bt.style.marginRight='4px';bt.onclick=function(){if(ed&&ta.value.trim()===r.a.trim()){$('#fm2-m').textContent='আগে উপরের ঘরে উত্তরটা বদলান, তারপর চাপুন।';return;}bt.textContent='…';post({action:'sb_fbai_mem',what:'save',id:r.id,a:ta.value,s:st||''}).then(function(x){if(x.success){var ch=ta.value.trim()!==r.a.trim();r.a=ta.value;if(st){r.s=st;}else if(ch&&(r.s==='auto'||r.s==='ok'||r.s==='bad')){r.s='edit';}draw();$('#fm2-m').textContent=(x.data!=='ok'?x.data:'✔ সেভ হয়েছে — মেমোরিতে গেছে');}else{bt.textContent='❌ '+x.data;}});};return bt;}
-                if(r.s==='auto'||r.s==='bad'){row.appendChild(mk('✔ ঠিক আছে','ok'));}
+                if(r.s==='auto'){var rl=el('button','','✔ ঠিক ছিল — মেমোরিতে রাখার দরকার নেই');rl.className='button button-small button-primary';rl.style.marginRight='4px';rl.title='এই ধরনের প্রশ্নের উত্তর AI নিজেই ঠিক দেয়, তাই মেমোরি বাড়িয়ে লাভ নেই। তালিকা থেকে সরে যাবে, ফেসবুকের উত্তর যেমন আছে তেমনই থাকবে।';rl.onclick=function(){rl.textContent='…';post({action:'sb_fbai_mem',what:'delete',id:r.id}).then(function(x){if(x.success){r.dead=1;draw();$('#fm2-m').textContent='✔ তালিকা থেকে সরানো হয়েছে (ফেসবুকের উত্তর অক্ষত)';}});};row.appendChild(rl);}
+                if(r.s==='auto'||r.s==='bad'){row.appendChild(mk(r.s==='auto'?'🧠 মেমোরিতে শেখাও':'✔ ঠিক আছে','ok'));}
                 row.appendChild(mk(r.s==='auto'||r.s==='bad'?'✏ ভুল — সংশোধন করে সেভ':'✏ সংশোধন করে সেভ','',true));
                 var d=el('button','','🗑 মুছুন');d.className='button button-small';d.onclick=function(){if(d.dataset.s!=='1'){d.dataset.s='1';d.textContent='⚠ নিশ্চিত?';return;}post({action:'sb_fbai_mem',what:'delete',id:r.id}).then(function(x){if(x.success){r.dead=1;draw();}});};row.appendChild(d);
                 c.appendChild(row);L.appendChild(c);});
             if(!n){L.textContent='কিছু নেই।';}$('#fm2-m').textContent=n>150?'প্রথম ১৫০টি দেখানো হচ্ছে — খুঁজে নিন।':'';}
         $('#fm2-f').onchange=draw;$('#fm2-s').oninput=draw;
+        $('#fm2-rel').onclick=function(){var b=this;if(b.dataset.s!=='1'){b.dataset.s='1';b.textContent='⚠ নিশ্চিত? সব "যাচাই বাকি" সরে যাবে — আবার চাপুন';return;}b.disabled=true;post({action:'sb_fbai_mem',what:'release_all'}).then(function(x){b.disabled=false;if(x.success){location.reload();}else{$('#fm2-m').textContent='❌ '+x.data;}});};
         $('#fm2-add').onclick=function(){var q=$('#fm2-nq').value.trim(),a=$('#fm2-na').value.trim();post({action:'sb_fbai_mem',what:'add',q:q,a:a}).then(function(x){if(x.success){location.reload();}else{$('#fm2-m').textContent='❌ '+x.data;}});};
         $('#fa-model').onchange=function(){post({action:'sb_fbai_model',m:this.value}).then(function(x){$('#fa-model2').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};
         ['fa-c','fa-m'].forEach(function(id){$('#'+id).onchange=function(){post({action:'sb_fbai_auto',c:$('#fa-c').checked?1:0,m:$('#fa-m').checked?1:0}).then(function(x){$('#fa-m2').textContent=x.success?'✔ সংরক্ষিত':'❌ '+x.data;});};});
