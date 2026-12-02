@@ -912,12 +912,12 @@ add_action('wp_ajax_sb_fbai_runnow', function () {
 function sb_fbai_auto_schedule() {
     $on  = (int) get_option('sb_fbai_auto_c', 0) || (int) get_option('sb_fbai_auto_m', 0);
     $ts  = wp_next_scheduled('sb_fbai_auto_tick');
-    if ($ts && 'sb_1hr' !== wp_get_schedule('sb_fbai_auto_tick')) {
-        wp_unschedule_event($ts, 'sb_fbai_auto_tick');   // now once an hour: every new comment of the last hour is answered
+    if ($ts && 'sb_5min' !== wp_get_schedule('sb_fbai_auto_tick')) {
+        wp_unschedule_event($ts, 'sb_fbai_auto_tick');   // every 5 minutes: a new comment is answered within 5-10 minutes (no webhook / app review needed)
         $ts = false;
     }
     if ($on && !$ts) {
-        wp_schedule_event(time() + 120, 'sb_1hr', 'sb_fbai_auto_tick');
+        wp_schedule_event(time() + 120, 'sb_5min', 'sb_fbai_auto_tick');
     } elseif (!$on && $ts) {
         wp_unschedule_event($ts, 'sb_fbai_auto_tick');
     }
