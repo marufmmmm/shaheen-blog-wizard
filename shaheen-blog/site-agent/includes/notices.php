@@ -511,6 +511,11 @@ function csa_sn_drive( $u ) {
 	return $u;
 }
 
+/** Cells of one table line the way the page shows them: a blank cell ("a | | b") and a trailing pipe do not shift the columns. */
+function csa_sn_cells( $l ) {
+	return array_map( 'trim', preg_split( '/\s*\|\s*/u', rtrim( (string) $l, ' |' ) ) );
+}
+
 function csa_sn_lines( $s ) {
 	return array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', (string) $s ) ), 'strlen' ) );
 }
@@ -1577,7 +1582,7 @@ function csa_sn_table_facts( $label, $body ) {
 	if ( count( $ln ) < 2 ) {
 		return null;
 	}
-	$hd = array_map( 'trim', explode( ' | ', $ln[0] ) );
+	$hd = csa_sn_cells( $ln[0] );
 	$ix = array( 'serial' => -1, 'name' => -1, 'roll' => -1, 'school' => -1, 'rank' => -1, 'grade' => -1 );
 	foreach ( $hd as $i => $h ) {
 		if ( preg_match( '/^ক্র|ক্রমিক/u', $h ) ) {
@@ -1596,7 +1601,7 @@ function csa_sn_table_facts( $label, $body ) {
 	}
 	$rows = array();
 	foreach ( array_slice( $ln, 1 ) as $r ) {
-		$rows[] = array_map( 'trim', explode( ' | ', $r ) );
+		$rows[] = csa_sn_cells( $r );
 	}
 	$warn  = array();
 	$n     = count( $rows );
@@ -1842,7 +1847,7 @@ function csa_sn_sum_run( $d ) {
 		foreach ( $lists as $li ) {
 			$ln = csa_sn_lines( $li[1] );
 			if ( count( $ln ) > 1 ) {
-				$hd = array_map( 'trim', explode( ' | ', $ln[0] ) );
+				$hd = csa_sn_cells( $ln[0] );
 				$gc = -1;
 				foreach ( $hd as $hi => $hv ) {
 					if ( preg_match( '/গ্রেড|ক্যাটাগরি|ধরন|শ্রেণিবিভাগ/u', $hv ) ) {
@@ -1852,7 +1857,7 @@ function csa_sn_sum_run( $d ) {
 				if ( $gc >= 0 ) {   // counted by code from a real grade column, never by the AI
 					$cnt = array();
 					foreach ( array_slice( $ln, 1 ) as $row ) {
-						$cells = array_map( 'trim', explode( ' | ', $row ) );
+						$cells = csa_sn_cells( $row );
 						$gv    = $cells[ $gc ] ?? '';
 						if ( '' !== $gv ) {
 							$cnt[ $gv ] = ( $cnt[ $gv ] ?? 0 ) + 1;
