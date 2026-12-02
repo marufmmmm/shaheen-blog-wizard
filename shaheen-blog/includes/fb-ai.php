@@ -423,6 +423,7 @@ function sb_fbai_notice_ctx($text, $caption = '') {
     $t   = mb_strtolower((string) $text);   // the commenter's own words rank first; the post caption only second
     $tc  = mb_strtolower((string) $caption);
     $out = array();
+    $pub = array();
     foreach ($ids as $id) {
         $d  = csa_sn_get($id);
         $br = trim(wp_strip_all_tags((string) ($d['branch'] ?? '')));
@@ -458,9 +459,32 @@ function sb_fbai_notice_ctx($text, $caption = '') {
             }
         }
         $out[] = array($hit, $row);
+        foreach ($bid as $x) { $pub[$x] = get_permalink($id); }
+    }
+    // A town with two schools (e.g. নওগাঁ: general + Islamic): say plainly which one's result is out and which is not.
+    $sib = '';
+    if (function_exists('csa_br_list')) {
+        $grp = array();
+        foreach (csa_br_list() as $bb) {
+            $k = trim(preg_replace('/\s*(শাখা|ক্যাম্পাস)\s*$/u', '', (string) ($bb['name'] ?? '')));
+            if ('' !== $k) { $grp[mb_strtolower($k)][] = array($k, $bb); }
+        }
+        foreach ($grp as $k => $g) {
+            if (count($g) < 2 || (false === mb_strpos($t, $k) && false === mb_strpos($tc, $k))) { continue; }
+            $sib .= '• ' . $g[0][0] . " — এই নামে একাধিক স্কুল আছে:\n";
+            foreach ($g as $gi) {
+                $ty = (string) ($gi[1]['type'] ?? 'main');
+                $nm = 'islamic' === $ty ? $gi[0] . ' ইসলামিক স্কুল' : ('english' === $ty ? $gi[0] . ' ইংলিশ ভার্সন' : $gi[0] . ' শাখা (সাধারণ/মূল স্কুল)');
+                $u  = $pub[(int) ($gi[1]['id'] ?? 0)] ?? '';
+                $sib .= '   - ' . $nm . ': ' . ($u ? 'ফলাফল প্রকাশিত — ' . $u : 'ফলাফল এখনো ওয়েবসাইটে প্রকাশিত হয়নি') . "\n";
+            }
+        }
     }
     usort($out, function ($a, $b) { return (int) $b[0] <=> (int) $a[0]; });
     $rows = array_map(function ($x) { return $x[1]; }, array_slice($out, 0, 6));
+    if ('' !== $sib) {
+        array_unshift($rows, "--- একই নামে একাধিক স্কুল (প্রশ্নকারী শাখা-ধরন না বললে দুটোর অবস্থাই এক উত্তরে বলো: যেটার ফল প্রকাশিত সেটার নাম ও লিংক দাও, আর অন্যটা সম্পর্কে \"এখনো প্রকাশিত হয়নি, হলে জানানো হবে\" বলো; ফল বের হয়ে গেছে এমন কোনোটা কখনো \"আসেনি\" বলবে না) ---\n" . $sib);
+    }
     return "\n--- ওয়েবসাইটে প্রকাশিত নোটিশ/ফলাফল (এখানে যা আছে তা-ই সত্য; যে শাখার নোটিশ এখানে আছে তার ফল প্রকাশিত, লিংক দাও; যা এখানে নেই তা অনুমান করবে না। নোটিশের নামে \"ইসলামিক স্কুল\" বা \"ইংলিশ ভার্সন\" থাকলে উত্তরে সেই পূর্ণ নামই লিখবে (যেমন \"নওগাঁ ইসলামিক স্কুলের ফলাফল প্রকাশিত হয়েছে। ফলাফল দেখুন: লিংক\"), সাথে \"শাখা\" শব্দ বসাবে না। শ্রেণির প্রশ্নে শুধু নোটিশের \"শ্রেণি\" লাইনে যা আছে তা-ই বলো; মেধাস্থানের শব্দ (প্রথম, চতুর্থ, পঞ্চম…) কখনো শ্রেণি নয়) ---\n" . implode("\n", $rows);
 }
 
