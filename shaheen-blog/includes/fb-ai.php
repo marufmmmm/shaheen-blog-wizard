@@ -820,6 +820,12 @@ function sb_page_fbmemory() {
             <?php foreach (array_slice($sk, 0, 30) as $f) { echo '<p style="margin:6px 0;border-bottom:1px solid #eee;padding-bottom:4px"><span class="description">' . esc_html(wp_date('d M H:i', (int) $f['t'])) . ' · ' . esc_html((string) $f['from']) . '</span><br>' . esc_html((string) $f['q']) . '<br><b style="color:#92400e">কারণ:</b> ' . esc_html((string) $f['why']) . '</p>'; } ?>
         </details>
         <?php } ?>
+        <?php $fln = (array) get_option('sb_fbai_flag_learn', array()); if ($fln) { ?>
+        <details style="background:#fff;border:1px solid #d1d5db;border-left:4px solid #7c3aed;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>📚 ফ্ল্যাগ থেকে আপনার শেখানো উত্তর — <?php echo (int) count($fln); ?>টি (স্থায়ী জমা)</b></summary>
+            <p class="description" style="margin:6px 0">ফ্ল্যাগ ৭ দিন পরে মুছে গেলেও আপনার লেখা উত্তর এখানে থেকে যায়। AI এগুলো এখনো ব্যবহার করে না; আপনি বললে তখন এখান থেকে শেখানো হবে।</p>
+            <?php foreach (array_reverse($fln, true) as $lx) { echo '<p style="margin:6px 0;border-bottom:1px solid #eee;padding-bottom:4px"><span class="description">' . esc_html(wp_date('d M H:i', (int) $lx['t'])) . '</span><br>❓ ' . esc_html((string) $lx['q']) . '<br>✅ ' . esc_html((string) $lx['a']) . '</p>'; } ?>
+        </details>
+        <?php } ?>
         <?php $fl = sb_fbai_flags_live(); if ($fl) { $nn_fl = wp_create_nonce('sb_admin'); ?>
         <details open style="background:#fff;border:1px solid #d1d5db;border-left:4px solid #dc2626;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>🚩 আপনার জন্য ফ্ল্যাগ (AI উত্তর দেয়নি, দেবেও না) — <?php echo (int) count($fl); ?>টি</b></summary>
             <p class="description" style="margin:6px 0">এই কমেন্টগুলো AI নিজে থেকে কখনো উত্তর দেয় না। প্রতিটি ৭ দিন থাকে, তারপর নিজে মুছে যায়। প্রতিটির নিচের ঘরে লিখে রাখুন এর উত্তর কী দেওয়া হয়েছে বা দেওয়া উচিত — এটা শুধু আপনার নোট হিসেবে সেভ থাকবে; আপনি বললে তবেই AI এগুলো থেকে শিখবে।</p>
@@ -1048,6 +1054,13 @@ add_action('wp_ajax_sb_fbai_flagans', function () {   // the owner's note on a f
         if (md5((string) ($x['cid'] ?? '') . '|' . (int) ($x['t'] ?? 0)) === $id) {
             $f[$i]['ans'] = $a;
             update_option('sb_fbai_flags', $f, false);
+            $lr = (array) get_option('sb_fbai_flag_learn', array());   // kept for good (the flag itself disappears after 7 days); not used by the AI until the owner says so
+            if ('' === trim($a)) {
+                unset($lr[$id]);
+            } else {
+                $lr[$id] = array('q' => (string) ($x['q'] ?? ''), 'a' => $a, 'post' => (string) ($x['post'] ?? ''), 'cid' => (string) ($x['cid'] ?? ''), 't' => time(), 'used' => 0);
+            }
+            update_option('sb_fbai_flag_learn', array_slice($lr, -300, null, true), false);
             wp_send_json_success('ok');
         }
     }
