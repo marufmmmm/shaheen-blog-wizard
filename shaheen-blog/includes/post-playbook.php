@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
 }
 
 function sb_pb_cats() {
-    return array('বৃত্তির ফলাফল', 'বৃত্তি পরীক্ষা বিজ্ঞপ্তি', 'ভর্তি', 'ক্যাডেট কোচিং', 'বই/পণ্য', 'ইভেন্ট/অনুষ্ঠান', 'নোটিশ/ছুটি', 'শিক্ষামূলক ভিডিও', 'ক্যাম্পাস/ছবি', 'অন্যান্য');
+    return array('বৃত্তির ফলাফল', 'বৃত্তি পরীক্ষা বিজ্ঞপ্তি', 'ভর্তি', 'ক্যাডেট কোচিং', 'নিয়োগ বিজ্ঞপ্তি', 'বই/পণ্য', 'ইভেন্ট/অনুষ্ঠান', 'নোটিশ/ছুটি', 'শিক্ষামূলক ভিডিও', 'ক্যাম্পাস/ছবি', 'অন্যান্য');
 }
 
 /** One AI call that must answer with JSON. */
@@ -97,6 +97,25 @@ function sb_pb_cat_refs($cat, $n = 4, $skip_post = '') {
     return $out;
 }
 
+/** Approved (checked/edited by the owner) Q&A of OTHER posts of the same category: what kind of questions such posts get. */
+function sb_pb_cat_sheets($cat, $skip = '', $n = 8) {
+    $out = array();
+    if ('' === $cat) {
+        return $out;
+    }
+    foreach ((array) get_option('sb_pb_sheets', array()) as $id => $s) {
+        if ((string) $id === (string) $skip || 'ok' !== ($s['status'] ?? '') || ($s['cat'] ?? '') !== $cat) {
+            continue;
+        }
+        foreach ((array) ($s['qa'] ?? array()) as $x) {
+            if (count($out) < $n) {
+                $out[] = $x;
+            }
+        }
+    }
+    return $out;
+}
+
 /** Make the sheet of one post: category + expected questions with answers. Stored as status "auto". */
 function sb_pb_make($c, $tok, $post_id, $force = false) {
     $post_id = preg_replace('/[^\w_]/', '', (string) $post_id);
@@ -120,6 +139,9 @@ function sb_pb_make($c, $tok, $post_id, $force = false) {
         $hist = array();
         foreach (sb_pb_cat_refs(sb_pb_cat_of($post_id), 6, $post_id) as $r) {
             $hist[] = 'প্র: ' . mb_substr((string) $r['q'], 0, 160) . ' → উ: ' . mb_substr((string) $r['a'], 0, 260);
+        }
+        foreach (sb_pb_cat_sheets(sb_pb_cat_of($post_id), $post_id, 6) as $x) {
+            $hist[] = 'প্র: ' . mb_substr((string) $x['q'], 0, 160) . ' → উ: ' . mb_substr((string) $x['a'], 0, 260);
         }
         $u .= $hist ? "--- আগে একই ধরনের পোস্টে মালিকের অনুমোদিত প্রশ্ন-উত্তর ---\n" . implode("\n", $hist) . "\n" : '';
         $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের (শাহীন স্কুল ও ক্যাডেট কোচিং) ফেসবুক পেজের জন্য এই পোস্টে সম্ভাব্য প্রশ্ন আর তার উত্তর আগে থেকে লিখে রাখছ। নিয়ম: উত্তরে শুধু ক্যাপশন, ছবি/ভিডিও, লিংকের তথ্য ও আগের অনুমোদিত উত্তর থেকে তথ্য নাও; ফি, বেতন, দাম, তারিখ, সংখ্যা কখনো বানাবে না। যে প্রশ্নের তথ্য এখানে নেই তার উত্তর লিখবে না। বই/পণ্যের দাম ক্যাপশনে না থাকলে উত্তর: "দাম ও অর্ডারের জন্য ইনবক্সে বা হোয়াটসঅ্যাপে যোগাযোগ করুন: https://wa.me/8801622222111"। বৃত্তির ফলাফলের তারিখ/ফল কোন শাখার কবে—এসব সাইটের নোটিশ থেকে আসে, তাই ওগুলোর উত্তর লিখবে না। উত্তর সংক্ষিপ্ত (১-২ বাক্য), আন্তরিক, শুদ্ধ বাংলায়। সর্বোচ্চ ৬টি প্রশ্ন। ক্যাটাগরি শুধু এগুলো থেকে: ' . implode(' | ', sb_pb_cats()) . '। আউটপুট শুধু JSON: {"cat":"...","qa":[{"q":"...","a":"..."}]}', $u, 1600);
@@ -173,6 +195,15 @@ function sb_pb_prompt($post_id, $msg = '') {
             foreach (array_slice(array_keys($sc), 0, 6) as $i) {
                 if ($sc[$i] <= 0 && $i > 2) { break; }
                 $out .= 'প্র: ' . $bk['qa'][$i]['q'] . "\nউ: " . $bk['qa'][$i]['a'] . "\n";
+            }
+        }
+    }
+    if ('' !== $cat && 'বৃত্তির ফলাফল' !== $cat) {
+        $hs = sb_pb_cat_sheets($cat, $post_id, 6);
+        if ($hs) {
+            $out .= "\n--- একই ধরনের (" . $cat . ") আগের পোস্টে মালিকের দেখা প্রশ্ন-উত্তর (প্রশ্নের ধরন ও উত্তরের ধাঁচ; তথ্য এই পোস্টের সাথে না মিললে নিও না) ---\n";
+            foreach ($hs as $x) {
+                $out .= 'প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n";
             }
         }
     }
@@ -282,6 +313,21 @@ add_action('wp_ajax_sb_pb_book', function () {   // build | save | del for one c
         $r = sb_pb_build_book($cat);
         is_wp_error($r) ? wp_send_json_error($r->get_error_message()) : wp_send_json_success($cat . ': ' . $r['n'] . 'টি প্রশ্ন-উত্তর (' . $r['pairs'] . 'টি আসল উত্তর থেকে)');
     }
+    if ('add' === $act) {
+        $q = sanitize_text_field(wp_unslash((string) ($_POST['q'] ?? '')));
+        $a = sanitize_textarea_field(wp_unslash((string) ($_POST['a'] ?? '')));
+        if ('' === $q || '' === $a) {
+            wp_send_json_error('প্রশ্ন ও উত্তর দুটোই লিখুন।');
+        }
+        $b = isset($bks[$cat]) && is_array($bks[$cat]) ? $bks[$cat] : array('qa' => array(), 'posts' => 0, 'pairs' => 0);
+        array_unshift($b['qa'], array('q' => mb_substr($q, 0, 200), 'a' => mb_substr($a, 0, 500)));
+        $b['qa'] = array_slice($b['qa'], 0, 60);
+        $b['t'] = time();
+        $b['status'] = 'ok';
+        $bks[$cat] = $b;
+        update_option('sb_pb_books', $bks, false);
+        wp_send_json_success('যোগ হয়েছে।');
+    }
     if ('del' === $act) {
         unset($bks[$cat]);
         update_option('sb_pb_books', $bks, false);
@@ -370,6 +416,29 @@ add_action('wp_ajax_sb_pb_sheet', function () {   // regen | del | save | ok
         $r     = sb_pb_make(sb_share_cfg(), (string) $pages[$pid]['token'], $id, true);
         wp_send_json_success($r ? 'আবার তৈরি হয়েছে।' : 'তৈরি হয়নি।');
     }
+    if ('add' === $act || 'cat' === $act) {   // owner adds a question by hand / changes the type of the post
+        if (!isset($sh[$id])) {
+            $sh[$id] = array('cat' => sb_pb_cat_of($id) ?: 'অন্যান্য', 'qa' => array(), 't' => time(), 'status' => 'ok', 'cap' => '', 'url' => '');
+        }
+        if ('cat' === $act) {
+            $nc = sb_pb_cat_norm((string) ($_POST['cat'] ?? ''));
+            $sh[$id]['cat'] = $nc;
+            $cs = (array) get_option('sb_pb_cats', array());
+            $cs[$id] = $nc;
+            update_option('sb_pb_cats', $cs, false);
+        } else {
+            $q = sanitize_text_field(wp_unslash((string) ($_POST['q'] ?? '')));
+            $a = sanitize_textarea_field(wp_unslash((string) ($_POST['a'] ?? '')));
+            if ('' === $q || '' === $a) {
+                wp_send_json_error('প্রশ্ন ও উত্তর দুটোই লিখুন।');
+            }
+            $sh[$id]['qa'][] = array('q' => mb_substr($q, 0, 200), 'a' => mb_substr($a, 0, 500));
+            $sh[$id]['qa'] = array_slice($sh[$id]['qa'], -14);
+            $sh[$id]['status'] = 'ok';
+        }
+        update_option('sb_pb_sheets', $sh, false);
+        wp_send_json_success(sb_pb_card($id, (string) ($sh[$id]['cap'] ?? ''), (int) ($sh[$id]['t'] ?? 0), (string) ($sh[$id]['url'] ?? '')));
+    }
     if (isset($sh[$id]) && 'ok' === $act) {
         $sh[$id]['status'] = 'ok';
         update_option('sb_pb_sheets', $sh, false);
@@ -431,6 +500,9 @@ function sb_pb_card($id, $cap = '', $t = 0, $url = '') {
     $old = array();
     foreach (sb_pb_cat_refs($cat, 6, $id) as $r) {
         $old[] = array('q' => mb_substr((string) $r['q'], 0, 160), 'a' => mb_substr((string) $r['a'], 0, 300));
+    }
+    foreach (sb_pb_cat_sheets($cat, $id, 6) as $x) {
+        $old[] = array('q' => mb_substr((string) $x['q'], 0, 160), 'a' => mb_substr((string) $x['a'], 0, 300));
     }
     return array('id' => $id, 'cap' => mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $cap)), 0, 130), 't' => (int) $t, 'url' => $url, 'cat' => $cat, 'has' => (bool) $s, 'status' => (string) ($s['status'] ?? ''),
         'qa' => array_values((array) ($s['qa'] ?? array())), 'book' => $bk ? array_slice((array) $bk['qa'], 0, 15) : array(), 'bn' => $bk ? count((array) $bk['qa']) : 0, 'old' => $old);
@@ -661,11 +733,16 @@ function sb_pb_panel() {
     (function(){var N='<?php echo esc_js($nonce); ?>';
     function post(d){d.nonce=N;return fetch(ajaxurl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(d)}).then(function(r){return r.json();});}
     var lb=document.getElementById('pb-latest');
+    var CATS=<?php echo wp_json_encode(sb_pb_cats()); ?>;
     function el(t,css,txt){var e=document.createElement(t);if(css){e.style.cssText=css;}if(txt!==undefined){e.textContent=txt;}return e;}
     function qaText(qa){return (qa||[]).map(function(x){return 'প্র: '+x.q+'\nউ: '+x.a;}).join('\n')+'\n';}
     function drawCard(box,p){box.textContent='';
       var h=el('div','color:#6b7280;font-size:12px',(p.t?new Date(p.t*1000).toLocaleString():'')+'  ·  ');
-      h.appendChild(el('b','color:#1d2327',p.cat||'ধরন: তৈরির সময় ঠিক হবে'));h.appendChild(document.createTextNode('  '));
+      var cs=el('select','max-width:180px;vertical-align:middle');cs.title='পোস্টের ধরন ভুল হলে এখান থেকে বদলান';
+      var co=el('option','',p.cat?'':'ধরন: তৈরির সময় ঠিক হবে');co.value='';cs.appendChild(co);
+      CATS.forEach(function(c){var o=el('option','',c);o.value=c;if(c===p.cat){o.selected=true;}cs.appendChild(o);});
+      cs.onchange=function(){if(!cs.value){return;}post({action:'sb_pb_sheet','do':'cat',post:p.id,cat:cs.value}).then(function(x){if(x.success){var d=x.data;d.cap=p.cap;d.t=p.t;d.url=p.url;drawCard(box,d);}});};
+      h.appendChild(cs);h.appendChild(document.createTextNode('  '));
       if(p.url){var a=el('a','','ফেসবুকে দেখুন ↗');a.href=p.url;a.target='_blank';a.rel='noopener';h.appendChild(a);}
       box.appendChild(h);box.appendChild(el('div','margin:3px 0;white-space:pre-wrap',p.cap||'(ক্যাপশন নেই — ছবি/ভিডিও পোস্ট)'));
       var msg=el('span','margin-left:6px;color:#646970');msg.className='description';
@@ -690,6 +767,18 @@ function sb_pb_panel() {
         b4.onclick=function(){b4.disabled=true;msg.textContent='⏳ AI আরও লিখছে… (আগেরগুলো থাকবে)';
           post({action:'sb_pb_more',post:p.id}).then(function(x){if(x.success){var d=x.data;d.cap=p.cap;d.t=p.t;d.url=p.url;drawCard(box,d);}else{b4.disabled=false;msg.textContent='❌ '+x.data;}}).catch(function(){b4.disabled=false;msg.textContent='❌ সংযোগ ব্যর্থ, আবার চাপুন';});};
         box.appendChild(b1);box.appendChild(b2);box.appendChild(b4);box.appendChild(b3);box.appendChild(msg);}
+      var ad=el('details','margin-top:8px');ad.appendChild(el('summary','cursor:pointer','➕ নিজে প্রশ্ন-উত্তর যোগ করুন (AI ছাড়াই)'));
+      var aq=el('input','width:100%;margin-top:4px');aq.type='text';aq.placeholder='প্রশ্ন (যেমন: আবেদনের শেষ তারিখ কবে?)';
+      var aa=el('textarea','width:100%;margin-top:4px');aa.rows=2;aa.placeholder='উত্তর';
+      var am=el('span','margin-left:6px');am.className='description';
+      function addTo(kind){if(!aq.value.trim()||!aa.value.trim()){am.textContent='প্রশ্ন ও উত্তর দুটোই লিখুন।';return;}am.textContent='⏳…';
+        var req=kind==='post'?{action:'sb_pb_sheet','do':'add',post:p.id,q:aq.value,a:aa.value}:{action:'sb_pb_book','do':'add',cat:p.cat,q:aq.value,a:aa.value};
+        post(req).then(function(x){if(!x.success){am.textContent='❌ '+x.data;return;}
+          if(kind==='post'){var d=x.data;d.cap=p.cap;d.t=p.t;d.url=p.url;drawCard(box,d);}else{am.textContent='✔ '+x.data+' (এই ধরনের সব পোস্টে কাজে লাগবে)';aq.value='';aa.value='';}});}
+      var ab1=el('button','','✔ এই পোস্টে যোগ করুন');ab1.className='button';ab1.style.marginRight='4px';ab1.onclick=function(){addTo('post');};
+      ad.appendChild(aq);ad.appendChild(aa);ad.appendChild(ab1);
+      if(p.cat){var ab2=el('button','','📖 এই ধরনের সব পোস্টের খাতায় যোগ করুন');ab2.className='button';ab2.onclick=function(){addTo('book');};ad.appendChild(ab2);}
+      ad.appendChild(am);box.appendChild(ad);
       if(p.cat){
         var isRes=p.cat==='বৃত্তির ফলাফল';
         var dt=el('details','margin-top:8px;border-top:1px dashed #d1d5db;padding-top:6px');dt.open=!!((p.book||[]).length||(p.old||[]).length);
