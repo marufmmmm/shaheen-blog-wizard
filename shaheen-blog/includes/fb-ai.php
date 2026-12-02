@@ -519,7 +519,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '', $d
     }
     $u .= "\n--- মিলে যাওয়া শাখা ---\n" . ($br ? implode("\n", $br) : '(কমেন্টে নির্দিষ্ট শাখা বোঝা যায়নি)') . "\n";
     if ('' !== $post && function_exists('sb_pb_prompt')) {
-        $u .= sb_pb_prompt($post);   // post playbook: ready questions/answers of this post + approved answers of the same category
+        $u .= sb_pb_prompt($post, $msg);   // post playbook: ready questions/answers of this post + approved answers of the same category
     }
     if (!$br && function_exists('csa_br_list') && preg_match('/শাখা|branch|আছে|ache|কোথায়|kothay|জেলা|এলাকা|থাকি|থেকে|vorti|ভর্তি|[a-z]{4,}/iu', $msg)) {
         $all = array();

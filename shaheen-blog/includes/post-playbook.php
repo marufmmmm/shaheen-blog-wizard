@@ -140,7 +140,7 @@ function sb_pb_make($c, $tok, $post_id, $force = false) {
 }
 
 /** Text block for the reply writer: this post's ready answers + the owner's approved answers of the same category. */
-function sb_pb_prompt($post_id) {
+function sb_pb_prompt($post_id, $msg = '') {
     $post_id = preg_replace('/[^\w_]/', '', (string) $post_id);
     $s = sb_pb_sheet($post_id);
     $cat = sb_pb_cat_of($post_id);
@@ -149,6 +149,23 @@ function sb_pb_prompt($post_id) {
         $out .= "\n--- এই পোস্টের জন্য আগে থেকে তৈরি প্রশ্ন-উত্তর (" . ('ok' === ($s['status'] ?? '') ? 'মালিক দেখে অনুমোদিত' : 'স্বয়ংক্রিয়ভাবে তৈরি') . ") ---\nকমেন্টের প্রশ্ন এর কোনোটির সাথে মিললে এই উত্তরের তথ্য ও ধরন অনুসরণ করো (শব্দ নিজের মতো সাজাও, তথ্য বদলাবে না)। না মিললে নিজে নিয়ম মেনে উত্তর দাও।\n";
         foreach ($s['qa'] as $x) {
             $out .= 'প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n";
+        }
+    }
+    if ('' !== $cat && 'বৃত্তির ফলাফল' !== $cat) {
+        $bk = sb_pb_book($cat);
+        if ($bk && !empty($bk['qa'])) {
+            $qt = function_exists('sb_fbai_tokens') ? sb_fbai_tokens($msg) : array();
+            $sc = array();
+            foreach ($bk['qa'] as $i => $x) {
+                $xt  = function_exists('sb_fbai_tokens') ? sb_fbai_tokens($x['q'] . ' ' . $x['a']) : array();
+                $sc[$i] = $qt && $xt ? count(array_intersect($qt, $xt)) / max(1, count(array_unique(array_merge($qt, $xt)))) : 0;
+            }
+            arsort($sc);
+            $out .= "\n--- \"" . $cat . "\" ধরনের পোস্টের উত্তর-খাতা (ইতিহাস থেকে তৈরি; সবচেয়ে মিলগুলো) — প্রশ্ন মিললে এর তথ্য ও ধরন অনুসরণ করো ---\n";
+            foreach (array_slice(array_keys($sc), 0, 6) as $i) {
+                if ($sc[$i] <= 0 && $i > 2) { break; }
+                $out .= 'প্র: ' . $bk['qa'][$i]['q'] . "\nউ: " . $bk['qa'][$i]['a'] . "\n";
+            }
         }
     }
     if ('' !== $cat) {
@@ -178,6 +195,108 @@ function sb_pb_scan($c, $tok, $posts, $t0) {
         $n++;
     }
 }
+
+/** Category answer book: up to 40 questions with the best answer, made from history. */
+function sb_pb_book($cat) {
+    $b = (array) get_option('sb_pb_books', array());
+    return isset($b[$cat]) && is_array($b[$cat]) ? $b[$cat] : null;
+}
+
+/** Collect (question, page reply) pairs from the latest posts of a category, then let AI merge them with the existing book into <= 40 items. */
+function sb_pb_build_book($cat, $max_posts = 20) {
+    $pages = (array) sb_fbpub_pages();
+    $pid   = (string) key($pages);
+    if ('' === $pid) {
+        return new WP_Error('sb_pb', 'Page not connected.');
+    }
+    $c    = sb_share_cfg();
+    $tok  = (string) $pages[$pid]['token'];
+    $cats = (array) get_option('sb_pb_cats', array());
+    $ids  = array();
+    foreach ($cats as $id => $ct) {
+        if ($ct === $cat) { $ids[] = (string) $id; }
+    }
+    $ids   = array_slice($ids, 0, $max_posts);
+    $pairs = array();
+    $t0    = time();
+    foreach ($ids as $id) {
+        if (time() - $t0 > 70 || count($pairs) >= 100) { break; }
+        $r = sb_share_graph($c, $id . '/comments', array('fields' => 'message,from,comments.limit(5){message,from}', 'filter' => 'toplevel', 'limit' => 50), $tok);
+        if (is_wp_error($r)) { continue; }
+        foreach ((array) ($r['data'] ?? array()) as $cm) {
+            $q = trim((string) ($cm['message'] ?? ''));
+            if (mb_strlen($q) < 6 || (string) ($cm['from']['id'] ?? '') === $pid) { continue; }
+            if (function_exists('sb_fbai_social_reason') && '' !== sb_fbai_social_reason($q)) { continue; }
+            foreach ((array) ($cm['comments']['data'] ?? array()) as $rp) {
+                $a = trim((string) ($rp['message'] ?? ''));
+                if ((string) ($rp['from']['id'] ?? '') === $pid && mb_strlen($a) > 15) {
+                    $pairs[] = 'প্র: ' . mb_substr(preg_replace('/\s+/u', ' ', $q), 0, 160) . ' → উ: ' . mb_substr(preg_replace('/\s+/u', ' ', $a), 0, 240);
+                    break;
+                }
+            }
+        }
+    }
+    $old = sb_pb_book($cat);
+    $oldt = '';
+    foreach ((array) ($old['qa'] ?? array()) as $x) {
+        $oldt .= 'প্র: ' . $x['q'] . ' → উ: ' . $x['a'] . "\n";
+    }
+    if (!$pairs && '' === $oldt) {
+        return array('qa' => array(), 'n' => 0, 'pairs' => 0);
+    }
+    $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পেজের "' . $cat . '" ধরনের পোস্টের উত্তর-খাতা বানাচ্ছ। নিচে (ক) বিদ্যমান খাতা (মালিকের ঠিক করা অংশ, এগুলো রাখো) ও (খ) আসল দর্শকের প্রশ্ন আর পেজের দেওয়া উত্তর। এগুলো থেকে সর্বোচ্চ ৪০টি আলাদা ধরনের প্রশ্ন ও সেরা উত্তর বানাও। নিয়ম: একই অর্থের প্রশ্ন একত্র করো, প্রশ্ন সাধারণ রূপে লেখো; উত্তরে নির্দিষ্ট ব্যক্তির নাম/ব্যক্তিগত নম্বর রাখবে না (পেজ/শাখার অফিসিয়াল নম্বর ও লিংক রাখা যায়); তারিখ বা চলতি ঘটনার ওপর নির্ভর করে এমন উত্তর বাদ দাও; ফি/দাম তখনই রাখো যখন পেজের উত্তরেই ছিল; শুদ্ধ বাংলা, ১-২ বাক্য। আউটপুট শুধু JSON: {"qa":[{"q":"...","a":"..."}]}', "(ক) বিদ্যমান খাতা:\n" . ('' !== $oldt ? $oldt : '(নেই)') . "\n(খ) ইতিহাস:\n" . implode("\n", $pairs), 3500);
+    if (is_wp_error($j)) {
+        return $j;
+    }
+    $qa = array();
+    foreach ((array) ($j['qa'] ?? array()) as $x) {
+        if (is_array($x) && '' !== trim((string) ($x['q'] ?? '')) && '' !== trim((string) ($x['a'] ?? ''))) {
+            $qa[] = array('q' => mb_substr(trim((string) $x['q']), 0, 200), 'a' => mb_substr(trim((string) $x['a']), 0, 500));
+        }
+    }
+    $qa    = array_slice($qa, 0, 40);
+    $books = (array) get_option('sb_pb_books', array());
+    $books[$cat] = array('qa' => $qa, 't' => time(), 'status' => $old['status'] ?? 'auto', 'posts' => count($ids), 'pairs' => count($pairs));
+    update_option('sb_pb_books', $books, false);
+    return array('qa' => $qa, 'n' => count($qa), 'pairs' => count($pairs));
+}
+
+add_action('wp_ajax_sb_pb_book', function () {   // build | save | del for one category book
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    @set_time_limit(150);
+    $cat = sb_pb_cat_norm((string) ($_POST['cat'] ?? ''));
+    $act = (string) ($_POST['do'] ?? '');
+    $bks = (array) get_option('sb_pb_books', array());
+    if ('build' === $act) {
+        $r = sb_pb_build_book($cat);
+        is_wp_error($r) ? wp_send_json_error($r->get_error_message()) : wp_send_json_success($cat . ': ' . $r['n'] . 'টি প্রশ্ন-উত্তর (' . $r['pairs'] . 'টি আসল উত্তর থেকে)');
+    }
+    if ('del' === $act) {
+        unset($bks[$cat]);
+        update_option('sb_pb_books', $bks, false);
+        wp_send_json_success('মুছে ফেলা হয়েছে।');
+    }
+    if ('save' === $act) {
+        $qa  = array();
+        $cur = null;
+        foreach (preg_split('/\R/u', wp_unslash((string) ($_POST['text'] ?? ''))) as $ln) {
+            $ln = trim($ln);
+            if (0 === strpos($ln, 'প্র:')) {
+                $cur = trim(mb_substr($ln, 3));
+            } elseif (0 === strpos($ln, 'উ:') && null !== $cur && '' !== $cur) {
+                $qa[] = array('q' => sanitize_text_field($cur), 'a' => sanitize_textarea_field(trim(mb_substr($ln, 2))));
+                $cur = null;
+            }
+        }
+        $bks[$cat] = array('qa' => array_slice($qa, 0, 60), 't' => time(), 'status' => 'ok', 'posts' => (int) ($bks[$cat]['posts'] ?? 0), 'pairs' => (int) ($bks[$cat]['pairs'] ?? 0));
+        update_option('sb_pb_books', $bks, false);
+        wp_send_json_success('সেভ হয়েছে।');
+    }
+    wp_send_json_error('Unknown action.');
+});
 
 /* ---------- admin ---------- */
 
@@ -279,6 +398,17 @@ function sb_pb_panel() {
         <summary><b>📚 পোস্ট প্লেবুক</b> — প্রতিটি পোস্টের ক্যাটাগরি ও আগে থেকে তৈরি প্রশ্ন-উত্তর (নিজে নিজেই তৈরি হয়; দেখা বা ঠিক করা ঐচ্ছিক)</summary>
         <p class="description">নতুন পোস্ট দিলে AI নিজেই ক্যাটাগরি ঠিক করে ও সম্ভাব্য প্রশ্নের উত্তর লিখে রাখে; কমেন্টের উত্তর লেখার সময় এগুলো কাজে লাগে। আপনি কিছু ঠিক করলে সেটাই চূড়ান্ত।</p>
         <p><button type="button" class="button" id="pb-fill">🗂 সর্বশেষ পোস্টগুলো ক্যাটাগরিতে ভাগ করুন (শুধু ভাগ, কিছু পোস্ট হয় না)</button> <span id="pb-st" class="description"><?php echo $cats ? esc_html(count($cats) . 'টি পোস্ট ভাগ করা আছে: ' . implode(' · ', array_map(function ($k, $v) { return $k . ' ' . $v; }, array_keys($cnt), $cnt))) : ''; ?></span></p>
+        <p><button type="button" class="button button-primary" id="pb-books">📖 সব ক্যাটাগরির উত্তর-খাতা বানান (ইতিহাস থেকে, প্রতিটিতে ৪০টি পর্যন্ত)</button> <span id="pb-bst" class="description"></span></p>
+        <?php $bks = (array) get_option('sb_pb_books', array()); foreach (sb_pb_cats() as $ct) : if ('বৃত্তির ফলাফল' === $ct || empty($cnt[$ct])) { continue; } $bk = isset($bks[$ct]) ? $bks[$ct] : array(); ?>
+            <details style="border-top:1px solid #eee;padding:4px 0" data-cat="<?php echo esc_attr($ct); ?>">
+                <summary>📖 <b><?php echo esc_html($ct); ?></b> — <?php echo esc_html((int) $cnt[$ct] . 'টি পোস্ট · ' . count((array) ($bk['qa'] ?? array())) . 'টি প্রশ্ন-উত্তর' . (!empty($bk['status']) && 'ok' === $bk['status'] ? ' · ✔ অনুমোদিত' : '')); ?></summary>
+                <textarea rows="10" style="width:100%"><?php foreach ((array) ($bk['qa'] ?? array()) as $x) { echo esc_textarea('প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n"); } ?></textarea>
+                <button type="button" class="button button-small pbk-do" data-do="build">🔄 ইতিহাস থেকে আবার তৈরি/হালনাগাদ</button>
+                <button type="button" class="button button-small pbk-do" data-do="save">✔ সেভ ও অনুমোদন</button>
+                <button type="button" class="button button-small pbk-do" data-do="del">🗑 মুছুন</button>
+                <span class="description pbk-m"></span>
+            </details>
+        <?php endforeach; ?>
         <?php foreach (array_slice($sh, 0, 15, true) as $id => $s) : ?>
             <div style="border-top:1px solid #eee;padding:6px 0" data-pb="<?php echo esc_attr($id); ?>">
                 <b><?php echo esc_html((string) ($s['cat'] ?? '')); ?></b> · <span class="description"><?php echo esc_html(wp_date('d M H:i', (int) ($s['t'] ?? 0)) . ' · ' . ('ok' === ($s['status'] ?? '') ? '✔ অনুমোদিত' : 'স্বয়ংক্রিয়')); ?></span><br>
@@ -302,6 +432,13 @@ function sb_pb_panel() {
           loops++;after=x.data.next;
           if(after&&loops<25){step();}else{b.disabled=false;st.textContent='✔ '+x.data.total+'টি পোস্ট ভাগ করা হয়েছে: '+Object.keys(x.data.counts).map(function(k){return k+' '+x.data.counts[k];}).join(' · ');}
         }).catch(function(){b.disabled=false;st.textContent='❌ সংযোগ ব্যর্থ, আবার চাপুন (যা ভাগ হয়েছে তা সেভ আছে)';});})();};}
+    document.querySelectorAll('.pbk-do').forEach(function(btn){btn.onclick=function(){var row=btn.closest('[data-cat]'),m=row.querySelector('.pbk-m');m.textContent='⏳ (কয়েক মিনিট লাগতে পারে)…';
+      post({action:'sb_pb_book','do':btn.dataset.do,cat:row.dataset.cat,text:row.querySelector('textarea').value}).then(function(x){m.textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success&&btn.dataset.do!=='save'){setTimeout(function(){location.reload();},1200);}}).catch(function(){m.textContent='❌ সংযোগ ব্যর্থ';});};});
+    var bb=document.getElementById('pb-books');
+    if(bb){bb.onclick=function(){var b=this,st=document.getElementById('pb-bst'),rows=[].slice.call(document.querySelectorAll('[data-cat]')),i=0;b.disabled=true;
+      (function next(){if(i>=rows.length){b.disabled=false;st.textContent='✔ সব ক্যাটাগরি শেষ';setTimeout(function(){location.reload();},1200);return;}
+        var r=rows[i++];st.textContent='⏳ '+r.dataset.cat+' ('+i+'/'+rows.length+')…';
+        post({action:'sb_pb_book','do':'build',cat:r.dataset.cat}).then(function(){next();}).catch(function(){next();});})();};}
     document.querySelectorAll('.pb-do').forEach(function(btn){btn.onclick=function(){var row=btn.closest('[data-pb]'),m=row.querySelector('.pb-m');m.textContent='⏳…';
       post({action:'sb_pb_sheet','do':btn.dataset.do,post:row.dataset.pb,text:row.querySelector('textarea').value}).then(function(x){m.textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success&&btn.dataset.do!=='save'){setTimeout(function(){location.reload();},900);}});};});
     })();
