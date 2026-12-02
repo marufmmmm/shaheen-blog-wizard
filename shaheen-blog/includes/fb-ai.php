@@ -871,18 +871,20 @@ add_action('wp_ajax_sb_fbai_diag', function () {
             if (!$n || ('' !== $kw && false === mb_strpos((string) ($post['message'] ?? ''), $kw))) {
                 continue;
             }
-            $cp = sb_share_graph($c, (string) $post['id'] . '/comments', array('fields' => 'id,message,from,created_time,comments.limit(5){from}', 'filter' => 'toplevel', 'order' => 'reverse_chronological', 'limit' => 40), $tok);
+            $cp = sb_share_graph($c, (string) $post['id'] . '/comments', array('fields' => 'id,message,from,created_time,comments.limit(5){from,message,created_time}', 'filter' => 'toplevel', 'order' => 'reverse_chronological', 'limit' => 40), $tok);
             $row = array('id' => $post['id'], 'count' => $n, 'seen_count' => $cc[$post['id']] ?? null, 'title' => mb_substr((string) ($post['message'] ?? ''), 0, 60), 'fetch_err' => is_wp_error($cp) ? $cp->get_error_message() : '', 'comments' => array());
             if (!is_wp_error($cp)) {
                 $row['returned'] = count((array) ($cp['data'] ?? array()));
                 foreach (array_slice((array) ($cp['data'] ?? array()), 0, 25) as $x) {
                     $replied = false;
+                    $rtxt    = '';
                     foreach ((array) ($x['comments']['data'] ?? array()) as $rp) {
                         if ((string) ($rp['from']['id'] ?? '') === (string) $pid) {
                             $replied = true;
+                            $rtxt    = substr((string) ($rp['created_time'] ?? ''), 5, 11) . ' ' . mb_substr((string) ($rp['message'] ?? ''), 0, 90);
                         }
                     }
-                    $row['comments'][] = array('t' => (string) ($x['created_time'] ?? ''), 'm' => mb_substr((string) ($x['message'] ?? ''), 0, 60), 'page_replied' => $replied, 'in_done' => isset($done[(string) $x['id']]));
+                    $row['comments'][] = array('t' => (string) ($x['created_time'] ?? ''), 'm' => mb_substr((string) ($x['message'] ?? ''), 0, 60), 'page_replied' => $replied, 'reply' => $rtxt, 'in_done' => isset($done[(string) $x['id']]));
                 }
             }
             $out['posts'][] = $row;
