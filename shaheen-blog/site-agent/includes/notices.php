@@ -1444,6 +1444,232 @@ add_action( 'wp_ajax_csa_sn_ai', function () {
 	is_wp_error( $r ) ? wp_send_json_error( $r->get_error_message() ) : wp_send_json_success( $r );
 } );
 
+/* ------------------------------------------------------------------ */
+/* Fact sheet: every count is made by code BEFORE the AI writes        */
+/* ------------------------------------------------------------------ */
+
+function csa_sn_en( $t ) {
+	return strtr( (string) $t, array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) );
+}
+
+/** Pages of a PDF that lives in this site's uploads; 0 when unknown (a Drive link, an unreadable or packed file). */
+function csa_sn_pdf_pages( $url ) {
+	$up  = wp_upload_dir();
+	$url = rawurldecode( (string) $url );
+	if ( 0 !== strpos( $url, $up['baseurl'] ) || '.pdf' !== strtolower( substr( $url, -4 ) ) ) {
+		return 0;
+	}
+	$path = $up['basedir'] . substr( $url, strlen( $up['baseurl'] ) );
+	if ( ! is_readable( $path ) || filesize( $path ) > 30 * 1024 * 1024 ) {
+		return 0;
+	}
+	$raw  = (string) file_get_contents( $path );
+	$best = 0;
+	if ( preg_match_all( '#/Type\s*/Pages\b[^>]*?/Count\s+(\d+)#s', $raw, $m ) ) {
+		$best = max( array_map( 'intval', $m[1] ) );
+	}
+	if ( ! $best ) {
+		$best = (int) preg_match_all( '#/Type\s*/Page(?![s\w])#', $raw );
+	}
+	return $best;
+}
+
+/** One result table body -> counts made by code: rows, grade split, duplicates, serial gaps, the first three rows. */
+function csa_sn_table_facts( $label, $body ) {
+	$ln = csa_sn_lines( $body );
+	if ( count( $ln ) < 2 ) {
+		return null;
+	}
+	$hd = array_map( 'trim', explode( ' | ', $ln[0] ) );
+	$ix = array( 'serial' => -1, 'name' => -1, 'roll' => -1, 'school' => -1, 'rank' => -1, 'grade' => -1 );
+	foreach ( $hd as $i => $h ) {
+		if ( preg_match( '/^ক্র|ক্রমিক/u', $h ) ) {
+			$ix['serial'] = $i;
+		} elseif ( preg_match( '/রোল/u', $h ) ) {
+			$ix['roll'] = $i;
+		} elseif ( preg_match( '/মেধা/u', $h ) ) {
+			$ix['rank'] = $i;
+		} elseif ( preg_match( '/গ্রেড|ক্যাটাগরি|ধরন|শ্রেণিবিভাগ/u', $h ) ) {
+			$ix['grade'] = $i;
+		} elseif ( preg_match( '/স্কুল|বিদ্যালয়|প্রতিষ্ঠান/u', $h ) ) {
+			$ix['school'] = $i;
+		} elseif ( preg_match( '/নাম/u', $h ) ) {
+			$ix['name'] = $i;
+		}
+	}
+	$rows = array();
+	foreach ( array_slice( $ln, 1 ) as $r ) {
+		$rows[] = array_map( 'trim', explode( ' | ', $r ) );
+	}
+	$warn  = array();
+	$n     = count( $rows );
+	$bad_w = 0;
+	$rolls = array();
+	$grade = array();
+	$ser   = array();
+	foreach ( $rows as $c ) {
+		if ( count( $c ) !== count( $hd ) ) {
+			$bad_w++;
+		}
+		if ( $ix['roll'] >= 0 && '' !== ( $c[ $ix['roll'] ] ?? '' ) ) {
+			$rolls[] = $c[ $ix['roll'] ];
+		}
+		if ( $ix['grade'] >= 0 && '' !== ( $c[ $ix['grade'] ] ?? '' ) ) {
+			$grade[ $c[ $ix['grade'] ] ] = ( $grade[ $c[ $ix['grade'] ] ] ?? 0 ) + 1;
+		}
+		if ( $ix['serial'] >= 0 ) {
+			$ser[] = (int) csa_sn_en( preg_replace( '/\D/u', '', csa_sn_en( $c[ $ix['serial'] ] ?? '' ) ) );
+		}
+	}
+	if ( $bad_w ) {
+		$warn[] = $label . ': ' . csa_sn_bn( $bad_w ) . 'টি সারিতে ঘরের সংখ্যা শিরোনামের সমান নয়';
+	}
+	if ( count( $rolls ) !== count( array_unique( $rolls ) ) ) {
+		$warn[] = $label . ': একই রোল একাধিকবার আছে';
+	}
+	if ( $ser && $ser !== range( 1, $n ) ) {
+		$warn[] = $label . ': ক্র.নং ১ থেকে ' . csa_sn_bn( $n ) . ' পর্যন্ত ধারাবাহিক নয় (সারি বাদ বা বেশি থাকতে পারে)';
+	}
+	$top = array();
+	foreach ( array_slice( $rows, 0, 3 ) as $c ) {
+		$top[] = array(
+			'name'   => $ix['name'] >= 0 ? ( $c[ $ix['name'] ] ?? '' ) : '',
+			'school' => $ix['school'] >= 0 ? ( $c[ $ix['school'] ] ?? '' ) : '',
+			'rank'   => $ix['rank'] >= 0 ? ( $c[ $ix['rank'] ] ?? '' ) : '',
+		);
+	}
+	return array( 'label' => $label, 'n' => $n, 'grade' => $grade, 'top' => $top, 'has_rank' => $ix['rank'] >= 0, 'warn' => $warn );
+}
+
+/** Everything countable in a notice, counted by code: classes, rows, grade split, PDF pages, totals, and any mismatch with the cards. */
+function csa_sn_factsheet( $d ) {
+	$lines   = array();
+	$allowed = array();
+	$warn    = array();
+	$cls     = array();
+	$all     = 0;
+	$cards   = '';
+	foreach ( (array) ( $d['blocks'] ?? array() ) as $b ) {
+		if ( 'cards' === ( $b['t'] ?? '' ) ) {
+			$cards .= ' ' . wp_json_encode( $b['rows'] ?? array(), CSA_JSON );
+		}
+		$sets = array();
+		if ( 'classes' === ( $b['t'] ?? '' ) ) {
+			foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
+				$sets[] = array( (string) ( $it['label'] ?? '' ), (string) ( $it['body'] ?? '' ), (string) ( $it['url'] ?? '' ) );
+			}
+		} elseif ( 'table' === ( $b['t'] ?? '' ) ) {
+			$sets[] = array( (string) ( $b['h'] ?? '' ), (string) ( $b['body'] ?? '' ), '' );
+		}
+		foreach ( $sets as $s ) {
+			$f = csa_sn_table_facts( $s[0], $s[1] );
+			if ( ! $f ) {
+				continue;
+			}
+			$f['pages'] = csa_sn_pdf_pages( $s[2] );
+			$cls[]      = $f;
+		}
+		if ( 'buttons' === ( $b['t'] ?? '' ) ) {
+			foreach ( (array) ( $b['items'] ?? array() ) as $it ) {
+				$p = csa_sn_pdf_pages( $it['url'] ?? '' );
+				if ( $p ) {
+					$lines[]            = 'PDF বাটন "' . ( $it['label'] ?? '' ) . '": ' . csa_sn_bn( $p ) . ' পাতা';
+					$allowed[ $p ] = 1;
+				}
+			}
+		}
+	}
+	$gt = array();
+	foreach ( $cls as $f ) {
+		$nm = trim( $f['label'] ) ?: 'তালিকা';
+		$ln = $nm . ': মোট ' . csa_sn_bn( $f['n'] ) . ' জন (ছকের সারি গুনে)';
+		$allowed[ $f['n'] ] = 1;
+		$all += $f['n'];
+		if ( $f['grade'] ) {
+			$gp = array();
+			foreach ( $f['grade'] as $gk => $gn ) {
+				$gp[]              = $gk . ' ' . csa_sn_bn( $gn ) . ' জন';
+				$allowed[ $gn ]    = 1;
+				$gt[ $gk ]         = ( $gt[ $gk ] ?? 0 ) + $gn;
+			}
+			$ln .= '; ' . implode( ', ', $gp );
+		}
+		if ( ! empty( $f['pages'] ) ) {
+			$ln                    .= '; PDF ' . csa_sn_bn( $f['pages'] ) . ' পাতা';
+			$allowed[ $f['pages'] ] = 1;
+		}
+		if ( $f['has_rank'] ) {
+			$tp = array();
+			foreach ( $f['top'] as $t ) {
+				$tp[] = trim( $t['rank'] . ' ' . $t['name'] . ( $t['school'] ? ' (' . $t['school'] . ')' : '' ) );
+			}
+			$ln .= '; শীর্ষ তিন: ' . implode(' // ', $tp );
+		}
+		$lines[] = $ln;
+		$warn    = array_merge( $warn, $f['warn'] );
+		if ( preg_match_all( '/([^\s,;"{}\d০-৯\-–:]+(?:\s+[^\s,;"{}\d০-৯\-–:]+)?)\s*[-–:]?\s*([\d০-৯]+)\s*জন/u', $cards, $mm, PREG_SET_ORDER ) ) {
+			foreach ( $mm as $m ) {
+				$key = trim( str_replace( 'শ্রেণি', '', $f['label'] ) );
+				if ( '' !== $key && false !== mb_strpos( $m[1], $key ) && (int) csa_sn_en( $m[2] ) !== $f['n'] ) {
+					$warn[] = $f['label'] . ': কার্ডে ' . $m[2] . ' জন, কিন্তু ছকে ' . csa_sn_bn( $f['n'] ) . ' জন';
+				}
+			}
+		}
+	}
+	if ( count( $cls ) > 1 ) {
+		$lines[]                  = 'সব শ্রেণি মিলিয়ে: ' . csa_sn_bn( count( $cls ) ) . 'টি তালিকা, মোট ' . csa_sn_bn( $all ) . ' জন';
+		$allowed[ count( $cls ) ] = 1;
+		$allowed[ $all ]          = 1;
+		foreach ( $gt as $gk => $gn ) {
+			$lines[]        = 'সব শ্রেণি মিলিয়ে ' . $gk . ': ' . csa_sn_bn( $gn ) . ' জন';
+			$allowed[ $gn ] = 1;
+		}
+	}
+	return array( 'text' => implode( "\n", $lines ), 'allowed' => $allowed, 'warn' => array_values( array_unique( $warn ) ), 'classes' => $cls, 'total' => $all );
+}
+
+/** Numbers that count people, pages or lists in AI text but were not counted by code. Returns the offending numbers. */
+function csa_sn_count_guard( $r, $allowed ) {
+	$bad = array();
+	foreach ( array( 'summary', 'intro', 'seo_d', 'seo_t' ) as $k ) {
+		$t = csa_sn_en( (string) ( $r[ $k ] ?? '' ) );
+		if ( preg_match_all( '/(\d+)\s*(?:জন(?:ের|কে)?|টি|পাতা|জনই)(?![\p{L}])|মোট\s*(\d+)/u', $t, $m, PREG_SET_ORDER ) ) {
+			foreach ( $m as $x ) {
+				$v = (int) ( '' !== ( $x[1] ?? '' ) ? $x[1] : ( $x[2] ?? 0 ) );
+				if ( $v > 0 && ! isset( $allowed[ $v ] ) ) {
+					$bad[ csa_sn_bn( $v ) ] = 1;
+				}
+			}
+		}
+	}
+	return array_keys( $bad );
+}
+
+/** The plain, always-correct text written by code from the fact sheet, used when the AI keeps getting a number wrong. */
+function csa_sn_fallback_text( $d, $fs ) {
+	$ttl = trim( (string) ( $d['title'] ?? '' ) );
+	$dt  = '';
+	foreach ( (array) ( $d['blocks'] ?? array() ) as $b ) {
+		foreach ( (array) ( $b['rows'] ?? array() ) as $row ) {
+			if ( false !== mb_strpos( (string) ( $row['l'] ?? '' ), 'প্রকাশের তারিখ' ) ) {
+				$dt = trim( (string) $row['v'] );
+			}
+		}
+	}
+	$parts = array();
+	$top   = array();
+	foreach ( $fs['classes'] as $f ) {
+		$parts[] = trim( $f['label'] ) . 'তে ' . csa_sn_bn( $f['n'] ) . ' জন';
+		if ( $f['has_rank'] && ! empty( $f['top'][0]['name'] ) ) {
+			$top[] = trim( $f['label'] ) . 'তে প্রথম স্থানে ' . $f['top'][0]['name'];
+		}
+	}
+	$sum = $ttl . ( $dt ? ' ' . $dt . ' তারিখে' : '' ) . ' প্রকাশিত হয়েছে।' . ( $parts ? ' তালিকায় ' . implode( ', ', $parts ) . ' শিক্ষার্থীর নাম রয়েছে।' : '' );
+	$p2  = $top ? implode( '; ', $top ) . '।' : '';
+	$p3  = 'শিক্ষার্থীর নাম বা রোল নম্বর দিয়ে খোঁজ করতে সংশ্লিষ্ট শ্রেণির বাটনে ট্যাপ করতে হবে।';
+	return array( 'summary' => $sum, 'intro' => trim( $sum . ( $p2 ? "\n\n" . $p2 : '' ) . "\n\n" . $p3 ) );
+}
+
 /** Numbers or categories in AI text that the facts never mention (guards against invented counts). Returns the offending items. */
 function csa_sn_unsupported( $r, $facts ) {
 	$norm = function ( $t ) { return strtr( (string) $t, array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) ); };
@@ -1488,6 +1714,10 @@ function csa_sn_sum_run( $d ) {
 				$facts[] = 'Class result: ' . ( $it['label'] ?? '' ) . ', ' . max( 0, count( csa_sn_lines( $it['body'] ?? '' ) ) - 1 ) . ' students listed';
 			}
 		}
+	}
+	$fs = csa_sn_factsheet( $d );   // every count is made by code first; the AI only writes around these numbers
+	if ( '' !== $fs['text'] ) {
+		array_unshift( $facts, "VERIFIED FACTS (counted by code from the tables and the PDF files; these are the ONLY numbers you may use for people, classes, lists or pages):\n" . $fs['text'] );
 	}
 	$tot = array();
 	foreach ( $d['blocks'] as $b ) {   // the top of each merit list, so the report can name real people and schools
@@ -1536,24 +1766,31 @@ function csa_sn_sum_run( $d ) {
 		}
 	}
 	$sys = 'You write for a school notice page (Bangla). Return ONLY JSON: {"title":"page title in Bangla, max 70 characters: topic + year + branch, no school name repeated","slug":"link in lowercase English letters and hyphens only, 3-6 words, branch place name transliterated, e.g. kumilla-assistant-teacher-2026","summary":"1-2 plain sentences for the notice list","intro":"The opening report for the top of the page: 3 short paragraphs separated by a blank line (about 130-200 words in all), written like a professional Bangla online news report (think a careful Bangladeshi newspaper website: a strong lead, then detail, then what the reader should do). Paragraph 1 (the lead): the news itself (who got what, which exam, which branch, which date), vary the sentence openings, you MUST name the exam exactly as the page title or facts spell it (e.g. SEF ফাউন্ডেশন বৃত্তি পরীক্ষা ২০২৬), in the first sentence, give the class-wise numbers, who/what/when. Paragraph 2: the detail from the facts: the class, how many students received scholarships, the top merit positions with real names and schools from the merit list rows, anything notable such as several winners from one school (only if the rows show it). PROFESSIONAL VOICE: formal, restrained, objective newspaper Bangla (সংযত চলিত ভাষা), inverted pyramid (the most important fact first, then detail, then the practical step), active verbs, one idea per sentence, no exclamation marks, no emotive words, no filler, no second-person chatty tone (avoid \"আপনি\"; use neutral forms such as \"খোঁজ করা যাবে\"); numbers always in Bangla digits; dates as ৩০ নভেম্বর ২০২৬; never mention a count of Shaheen students unless the facts give it (it is only given when it is more than five) and then call the organisation শাহীন এডুকেশন ফ্যামিলি or শাহীন স্কুল এন্ড ক্যাডেট কোচিং, never just \"শাহীন স্কুল\". If the facts have rows about ট্যালেন্টপুল / সাধারণ বৃত্তি or about students from শাহীন স্কুল ও ক্যাডেট কোচিং, state those numbers exactly as given in paragraph 2 (e.g. how many of the scholarship winners came from Shaheen School & Cadet Coaching, how many in talent pool and how many in general); never compute, estimate or guess them, and if they are not given, do not mention them. Paragraph 3: how to find a result in a natural way (tap the class button and search by name or roll number, or download the PDF) and, if a phone number or branch is in the facts, where to ask. STYLE RULES for the intro: write like a newspaper, in plain words. Use the word ফল/ফলাফল at most twice in the whole intro (use শিক্ষার্থী, তালিকা, বৃত্তি, মেধাতালিকা instead). Name each school at most once; do not repeat the same school with \"একই বিদ্যালয়\"; mention only the top three positions by name with their school, never pick scattered later positions like ষষ্ঠ/নবম/দশম; if one school has several winners say the count only when the rows clearly show it. Never write vague phrases like \"আরও শিক্ষার্থীর নামও রয়েছে\", never explain the obvious (e.g. matching school with position), and never end with a vague line like শাখায় জানতে পারেন: if a phone number is in the facts give it, otherwise say only that the list is on this page. Do not repeat the page title word for word in the second and third paragraph. Vary verbs (পেয়েছে/অর্জন করেছে/স্থান করে নিয়েছে/এগিয়ে আছে) instead of repeating হয়েছে/রয়েছে. Never use stiff filler such as এই পৃষ্ঠায় দেখা যাবে, never repeat প্রকাশ করেছে twice, no bullet points, no hype, no invented facts","seo_t":"Google title, max 60 characters, topic + year + organisation/branch","seo_d":"Google description, 120-155 characters, says what the notice is, who can apply and the key date","seo_k":"one focus keyword phrase people would search, e.g. মাদারীপুর সহকারী শিক্ষক নিয়োগ ২০২৬"}. Use ONLY the facts given; never invent dates, numbers or names. Never work out a category, count or meaning from empty cells, ranks, order or school names: an empty merit-position cell means unknown (it can be a tie), and talent-pool / general-scholarship / Shaheen-student counts exist only if a fact row states them. Never count or add numbers yourself except repeating a number stated in the facts. Plain, warm, no hype.';
+	$sys .= ' VERIFIED FACTS RULE: the block "VERIFIED FACTS" was counted by a program from the real tables and PDF files. Every number that counts students, classes, lists, grades or pages in your text MUST be copied from it, never taken from roll numbers, ranks, row examples or your own counting. Never write a count that is not in that block. When classes have different counts, say each class with its own count; when all are equal you may say "প্রতিটি" only if the block shows the same count for every class.';
 	$m   = csa_sn_pick_model();
 	$ft  = implode( "\n", $facts );
 	$run = function ( $extra ) use ( $sys, $ft, $m ) {
 		return csa_jobs_ai_json( $sys, $ft . $extra, 'Notice: summary', 1800, $m && csa_model( $m ) ? array( 'model_key' => $m ) : array() );
 	};
 	$r = $run( '' );
-	$bad = is_wp_error( $r ) ? array() : csa_sn_unsupported( $r, $ft );
+	$bad = is_wp_error( $r ) ? array() : array_merge( csa_sn_unsupported( $r, $ft ), csa_sn_count_guard( $r, $fs['allowed'] ) );
 	if ( $bad ) {   // the AI wrote something the facts do not say: ask once more, then drop the text rather than publish a guess
 		$r = $run( "\n\nYour previous text contained claims the facts do not support: " . implode( ', ', $bad ) . '. Rewrite without them; use only numbers and categories that appear in the facts above.' );
-		$bad = is_wp_error( $r ) ? array() : csa_sn_unsupported( $r, $ft );
-		if ( $bad ) {
-			$r['intro'] = '';
-			$r['warn']  = $bad;
+		$bad = is_wp_error( $r ) ? array() : array_merge( csa_sn_unsupported( $r, $ft ), csa_sn_count_guard( $r, $fs['allowed'] ) );
+		if ( $bad ) {   // still wrong: use the text written by code from the counted facts, never a guessed number
+			$fb          = csa_sn_fallback_text( $d, $fs );
+			$r['intro']   = $fb['intro'];
+			$r['summary'] = $fb['summary'];
+			$r['seo_d']   = mb_substr( $fb['summary'], 0, 155 );
+			$r['warn']    = array_merge( array( 'AI-র লেখায় গণনা মেলেনি, তাই কোডের গোনা সংখ্যায় সরল লেখা বসানো হয়েছে' ), $bad );
 		}
 	}
 
 	if ( is_wp_error( $r ) ) {
 		return $r;
+	}
+	if ( $fs['warn'] ) {   // table/card disagreements found by code are shown to the owner before publishing
+		$r['warn'] = array_merge( (array) ( $r['warn'] ?? array() ), $fs['warn'] );
 	}
 	return array( 'title' => sanitize_text_field( $r['title'] ?? '' ), 'slug' => sanitize_title( $r['slug'] ?? '' ), 'summary' => strtr( sanitize_textarea_field( $r['summary'] ?? '' ), array( '0' => '০', '1' => '১', '2' => '২', '3' => '৩', '4' => '৪', '5' => '৫', '6' => '৬', '7' => '৭', '8' => '৮', '9' => '৯' ) ), 'intro' => strtr( sanitize_textarea_field( $r['intro'] ?? '' ), array( '0' => '০', '1' => '১', '2' => '২', '3' => '৩', '4' => '৪', '5' => '৫', '6' => '৬', '7' => '৭', '8' => '৮', '9' => '৯' ) ), 'seo_t' => sanitize_text_field( $r['seo_t'] ?? '' ), 'seo_d' => sanitize_textarea_field( $r['seo_d'] ?? '' ), 'seo_k' => sanitize_text_field( $r['seo_k'] ?? '' ), 'warn' => implode( ', ', (array) ( $r['warn'] ?? array() ) ) );
 }
@@ -1645,6 +1882,26 @@ function csa_sn_check( $d ) {
 add_action( 'wp_ajax_csa_sn_check', function () {
 	csa_guard( 'chat' );
 	wp_send_json_success( csa_sn_check( csa_sn_clean( json_decode( wp_unslash( $_POST['data'] ?? '' ), true ) ) ) );
+} );
+
+/** Free: checks the stored summary/intro of notices against the counted fact sheet (ids[] or the latest 40 notices). */
+add_action( 'wp_ajax_csa_sn_audit', function () {
+	csa_guard( 'chat' );
+	$ids = array_map( 'absint', (array) ( $_POST['ids'] ?? array() ) );
+	if ( ! $ids ) {
+		$ids = get_posts( array( 'post_type' => 'any', 'meta_key' => '_sn_data', 'posts_per_page' => 40, 'fields' => 'ids', 'post_status' => 'any' ) );
+	}
+	$out = array();
+	foreach ( $ids as $id ) {
+		$d = csa_sn_get( $id );
+		if ( ! is_array( $d ) || empty( $d['blocks'] ) ) {
+			continue;
+		}
+		$fs  = csa_sn_factsheet( $d );
+		$bad = csa_sn_count_guard( array( 'summary' => $d['summary'] ?? '', 'intro' => $d['intro'] ?? '', 'seo_d' => $d['seo_d'] ?? '' ), $fs['allowed'] );
+		$out[] = array( 'id' => $id, 'title' => get_the_title( $id ), 'facts' => $fs['text'], 'table_warn' => $fs['warn'], 'text_bad_numbers' => $bad );
+	}
+	wp_send_json_success( $out );
 } );
 
 /** Claude writes the short summary and the Google/SEO fields from what is already in the form. */
