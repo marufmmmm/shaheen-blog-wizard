@@ -145,7 +145,7 @@ function sb_pb_prompt($post_id) {
     $s = sb_pb_sheet($post_id);
     $cat = sb_pb_cat_of($post_id);
     $out = '';
-    if ($s && !empty($s['qa']) && 'off' !== ($s['status'] ?? '')) {
+    if ($s && !empty($s['qa']) && 'off' !== ($s['status'] ?? '') && 'বৃত্তির ফলাফল' !== $cat) {   // scholarship results are answered from the website notices (single source of truth)
         $out .= "\n--- এই পোস্টের জন্য আগে থেকে তৈরি প্রশ্ন-উত্তর (" . ('ok' === ($s['status'] ?? '') ? 'মালিক দেখে অনুমোদিত' : 'স্বয়ংক্রিয়ভাবে তৈরি') . ") ---\nকমেন্টের প্রশ্ন এর কোনোটির সাথে মিললে এই উত্তরের তথ্য ও ধরন অনুসরণ করো (শব্দ নিজের মতো সাজাও, তথ্য বদলাবে না)। না মিললে নিজে নিয়ম মেনে উত্তর দাও।\n";
         foreach ($s['qa'] as $x) {
             $out .= 'প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n";
