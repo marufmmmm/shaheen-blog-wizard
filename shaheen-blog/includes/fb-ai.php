@@ -518,6 +518,9 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '', $d
         $u .= "\n--- পোস্টের লিংক থেকে পাওয়া তথ্য (ওয়েবসাইট/ইউটিউব) ---\n" . $ctx['web'] . "\n";
     }
     $u .= "\n--- মিলে যাওয়া শাখা ---\n" . ($br ? implode("\n", $br) : '(কমেন্টে নির্দিষ্ট শাখা বোঝা যায়নি)') . "\n";
+    if ('' !== $post && function_exists('sb_pb_prompt')) {
+        $u .= sb_pb_prompt($post);   // post playbook: ready questions/answers of this post + approved answers of the same category
+    }
     if (!$br && function_exists('csa_br_list') && preg_match('/শাখা|branch|আছে|ache|কোথায়|kothay|জেলা|এলাকা|থাকি|থেকে|vorti|ভর্তি|[a-z]{4,}/iu', $msg)) {
         $all = array();
         foreach (csa_br_list() as $b) {
@@ -787,6 +790,7 @@ function sb_page_fbmemory() {
             </details>
             <p style="margin:6px 0 0"><button type="button" class="button" id="fa-now">🔄 এখনই নতুন কমেন্ট দেখুন ও উত্তর দিন</button> <span id="fa-now2" class="description"><?php $nx = wp_next_scheduled('sb_fbai_auto_tick'); echo $nx ? 'পরের স্বয়ংক্রিয় চালানো: ' . esc_html(wp_date('H:i', $nx)) : ''; ?></span></p>
             <span id="fa-m2" class="description"></span>
+            <?php if (function_exists('sb_pb_panel')) { sb_pb_panel(); } ?>
         </div>
         <?php $dl = (array) get_option('sb_fbai_daily', array()); ?>
         <details open style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 10px;margin:10px 0;max-width:720px"><summary><b>📅 প্রতিদিন কী কী কাজ হলো</b></summary>
@@ -1084,6 +1088,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
             if (is_wp_error($p)) {
                 $err = 'কমেন্ট: ' . $p->get_error_message();
             } else {
+                if (function_exists('sb_pb_scan')) { sb_pb_scan($c, $tok, (array) ($p['data'] ?? array()), $t0); }   // new post → category + ready answers
                 $cc = (array) get_option('sb_fbai_cc', array());   // comment count seen last time, per post
                 foreach ((array) ($p['data'] ?? array()) as $post) {
                     $pcount = (int) ($post['comments']['summary']['total_count'] ?? 0);

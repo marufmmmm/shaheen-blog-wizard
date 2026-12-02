@@ -1,0 +1,310 @@
+<?php
+/**
+ * Post Playbook (পোস্ট প্লেবুক): every Page post gets a category and a ready "expected questions + answers" sheet,
+ * made automatically by AI from the caption / image / link and from what the owner approved before.
+ * The sheet is shown to the reply writer (sb_fbai_compose) as pre-prepared facts. The owner may check it, but nothing waits for him.
+ * Options: sb_pb_cats (post id => category), sb_pb_sheets (post id => sheet).
+ */
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+function sb_pb_cats() {
+    return array('বৃত্তির ফলাফল', 'বৃত্তি পরীক্ষা বিজ্ঞপ্তি', 'ভর্তি', 'ক্যাডেট কোচিং', 'বই/পণ্য', 'ইভেন্ট/অনুষ্ঠান', 'নোটিশ/ছুটি', 'শিক্ষামূলক ভিডিও', 'ক্যাম্পাস/ছবি', 'অন্যান্য');
+}
+
+/** One AI call that must answer with JSON. */
+function sb_pb_ai($system, $user, $max = 1200) {
+    if (!function_exists('csa_claude')) {
+        return new WP_Error('sb_pb', 'AI engine is not loaded.');
+    }
+    $key = function_exists('sb_fbai_pick_model') ? sb_fbai_pick_model() : 'gpt-terra';
+    $res = csa_claude(array(array('role' => 'user', 'content' => $user)), $system, array('task' => 'chat', 'model_key' => $key, 'max_tokens' => $max, 'feature' => 'fb_playbook'));
+    if (is_wp_error($res) && 'gpt-terra' !== $key) {
+        $res = csa_claude(array(array('role' => 'user', 'content' => $user)), $system, array('task' => 'chat', 'model_key' => 'gpt-terra', 'max_tokens' => $max, 'feature' => 'fb_playbook'));
+    }
+    if (is_wp_error($res)) {
+        return $res;
+    }
+    $txt = '';
+    foreach ((array) ($res['content'] ?? array()) as $b) {
+        $txt .= (string) ($b['text'] ?? '');
+    }
+    if (preg_match('/[\[{].*[\]}]/su', $txt, $m) && null !== ($j = json_decode($m[0], true))) {
+        return $j;
+    }
+    return new WP_Error('sb_pb', 'AI-র উত্তর বোঝা যায়নি');
+}
+
+function sb_pb_cat_norm($c) {
+    $c = trim((string) $c);
+    return in_array($c, sb_pb_cats(), true) ? $c : 'অন্যান্য';
+}
+
+/** Sort captions into categories, 20 at a time. $items: post id => caption. Returns post id => category. */
+function sb_pb_classify($items) {
+    $out = array();
+    foreach (array_chunk($items, 20, true) as $chunk) {
+        $lines = array();
+        foreach ($chunk as $id => $cap) {
+            $lines[] = $id . ' :: ' . mb_substr(preg_replace('/\s+/u', ' ', (string) $cap), 0, 280);
+        }
+        $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের ফেসবুক পোস্টগুলোকে ক্যাটাগরিতে ভাগ করো। ক্যাটাগরি শুধু এগুলো: ' . implode(' | ', sb_pb_cats()) . '। আউটপুট শুধু JSON অবজেক্ট: {"পোস্টআইডি":"ক্যাটাগরি"}।', "প্রতিটি লাইন: পোস্টআইডি :: ক্যাপশন\n" . implode("\n", $lines), 1500);
+        if (is_wp_error($j) || !is_array($j)) {
+            continue;
+        }
+        foreach ($chunk as $id => $cap) {
+            if (isset($j[$id])) {
+                $out[$id] = sb_pb_cat_norm($j[$id]);
+            }
+        }
+    }
+    return $out;
+}
+
+/** The sheet of one post (or null). */
+function sb_pb_sheet($post_id) {
+    $s = (array) get_option('sb_pb_sheets', array());
+    return isset($s[$post_id]) && is_array($s[$post_id]) ? $s[$post_id] : null;
+}
+
+function sb_pb_cat_of($post_id) {
+    $s = sb_pb_sheet($post_id);
+    if ($s && !empty($s['cat'])) {
+        return (string) $s['cat'];
+    }
+    $c = (array) get_option('sb_pb_cats', array());
+    return isset($c[$post_id]) ? (string) $c[$post_id] : '';
+}
+
+/** Owner-approved answers (refs ok/edit) of posts in the same category. */
+function sb_pb_cat_refs($cat, $n = 4, $skip_post = '') {
+    if ('' === $cat) {
+        return array();
+    }
+    $out = array();
+    foreach (array_reverse((array) get_option('sb_fbai_refs', array())) as $r) {
+        if (!in_array(($r['s'] ?? ''), array('ok', 'edit'), true) || empty($r['post']) || (string) $r['post'] === (string) $skip_post) {
+            continue;
+        }
+        if (sb_pb_cat_of((string) $r['post']) === $cat) {
+            $out[] = $r;
+            if (count($out) >= $n) {
+                break;
+            }
+        }
+    }
+    return $out;
+}
+
+/** Make the sheet of one post: category + expected questions with answers. Stored as status "auto". */
+function sb_pb_make($c, $tok, $post_id, $force = false) {
+    $post_id = preg_replace('/[^\w_]/', '', (string) $post_id);
+    if (!$force && sb_pb_sheet($post_id)) {
+        return sb_pb_sheet($post_id);
+    }
+    if (!function_exists('sb_fbai_post_ctx')) {
+        return null;
+    }
+    $ctx = sb_fbai_post_ctx($c, $tok, $post_id);
+    $cap = trim((string) ($ctx['caption'] ?? ''));
+    $sheets = (array) get_option('sb_pb_sheets', array());
+    $keep = isset($sheets[$post_id]) ? $sheets[$post_id] : array();
+    $sheet = array('cat' => 'অন্যান্য', 'qa' => array(), 't' => time(), 'status' => $keep['status'] ?? 'auto', 'cap' => mb_substr($cap, 0, 140), 'url' => (string) ($ctx['url'] ?? ''));
+    if ('' !== $cap || !empty($ctx['media'])) {
+        $u  = "--- পোস্টের ক্যাপশন ---\n" . mb_substr($cap, 0, 1800) . "\n";
+        $u .= "--- ছবি/ভিডিওতে যা দেখা গেছে ---\n" . ('' !== (string) ($ctx['media'] ?? '') ? $ctx['media'] : '(কিছু জানা নেই)') . "\n";
+        if (!empty($ctx['web'])) {
+            $u .= "--- পোস্টের লিংকের তথ্য ---\n" . $ctx['web'] . "\n";
+        }
+        $hist = array();
+        foreach (sb_pb_cat_refs(sb_pb_cat_of($post_id), 6, $post_id) as $r) {
+            $hist[] = 'প্র: ' . mb_substr((string) $r['q'], 0, 160) . ' → উ: ' . mb_substr((string) $r['a'], 0, 260);
+        }
+        $u .= $hist ? "--- আগে একই ধরনের পোস্টে মালিকের অনুমোদিত প্রশ্ন-উত্তর ---\n" . implode("\n", $hist) . "\n" : '';
+        $j = sb_pb_ai('তুমি শাহীন শিক্ষা পরিবারের (শাহীন স্কুল ও ক্যাডেট কোচিং) ফেসবুক পেজের জন্য এই পোস্টে সম্ভাব্য প্রশ্ন আর তার উত্তর আগে থেকে লিখে রাখছ। নিয়ম: উত্তরে শুধু ক্যাপশন, ছবি/ভিডিও, লিংকের তথ্য ও আগের অনুমোদিত উত্তর থেকে তথ্য নাও; ফি, বেতন, দাম, তারিখ, সংখ্যা কখনো বানাবে না। যে প্রশ্নের তথ্য এখানে নেই তার উত্তর লিখবে না। বই/পণ্যের দাম ক্যাপশনে না থাকলে উত্তর: "দাম ও অর্ডারের জন্য ইনবক্সে বা হোয়াটসঅ্যাপে যোগাযোগ করুন: https://wa.me/8801622222111"। বৃত্তির ফলাফলের তারিখ/ফল কোন শাখার কবে—এসব সাইটের নোটিশ থেকে আসে, তাই ওগুলোর উত্তর লিখবে না। উত্তর সংক্ষিপ্ত (১-২ বাক্য), আন্তরিক, শুদ্ধ বাংলায়। সর্বোচ্চ ৬টি প্রশ্ন। ক্যাটাগরি শুধু এগুলো থেকে: ' . implode(' | ', sb_pb_cats()) . '। আউটপুট শুধু JSON: {"cat":"...","qa":[{"q":"...","a":"..."}]}', $u, 1600);
+        if (is_array($j)) {
+            $sheet['cat'] = sb_pb_cat_norm($j['cat'] ?? '');
+            foreach ((array) ($j['qa'] ?? array()) as $x) {
+                if (is_array($x) && '' !== trim((string) ($x['q'] ?? '')) && '' !== trim((string) ($x['a'] ?? ''))) {
+                    $sheet['qa'][] = array('q' => mb_substr(trim((string) $x['q']), 0, 200), 'a' => mb_substr(trim((string) $x['a']), 0, 500));
+                }
+            }
+            $sheet['qa'] = array_slice($sheet['qa'], 0, 6);
+        }
+    }
+    $sheets[$post_id] = $sheet;
+    uasort($sheets, function ($a, $b) { return (int) ($b['t'] ?? 0) <=> (int) ($a['t'] ?? 0); });
+    update_option('sb_pb_sheets', array_slice($sheets, 0, 300, true), false);
+    return $sheet;
+}
+
+/** Text block for the reply writer: this post's ready answers + the owner's approved answers of the same category. */
+function sb_pb_prompt($post_id) {
+    $post_id = preg_replace('/[^\w_]/', '', (string) $post_id);
+    $s = sb_pb_sheet($post_id);
+    $cat = sb_pb_cat_of($post_id);
+    $out = '';
+    if ($s && !empty($s['qa']) && 'off' !== ($s['status'] ?? '')) {
+        $out .= "\n--- এই পোস্টের জন্য আগে থেকে তৈরি প্রশ্ন-উত্তর (" . ('ok' === ($s['status'] ?? '') ? 'মালিক দেখে অনুমোদিত' : 'স্বয়ংক্রিয়ভাবে তৈরি') . ") ---\nকমেন্টের প্রশ্ন এর কোনোটির সাথে মিললে এই উত্তরের তথ্য ও ধরন অনুসরণ করো (শব্দ নিজের মতো সাজাও, তথ্য বদলাবে না)। না মিললে নিজে নিয়ম মেনে উত্তর দাও।\n";
+        foreach ($s['qa'] as $x) {
+            $out .= 'প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n";
+        }
+    }
+    if ('' !== $cat) {
+        $h = sb_pb_cat_refs($cat, 3, $post_id);
+        if ($h) {
+            $out .= "\n--- একই ধরনের (" . $cat . ") আগের পোস্টে মালিকের অনুমোদিত উত্তর ---\n";
+            foreach ($h as $r) {
+                $out .= 'প্র: ' . mb_substr((string) $r['q'], 0, 160) . "\nউ: " . mb_substr((string) $r['a'], 0, 300) . "\n";
+            }
+        }
+    }
+    return $out;
+}
+
+/** Called from the auto-reply run: new posts (last 3 days) without a sheet get one. At most 2 per run. */
+function sb_pb_scan($c, $tok, $posts, $t0) {
+    $n = 0;
+    foreach ((array) $posts as $post) {
+        $id = (string) ($post['id'] ?? '');
+        if ('' === $id || sb_pb_sheet($id) || strtotime((string) ($post['created_time'] ?? '')) < time() - 3 * DAY_IN_SECONDS) {
+            continue;
+        }
+        if ($n >= 2 || time() - $t0 > 40) {
+            break;
+        }
+        sb_pb_make($c, $tok, $id);
+        $n++;
+    }
+}
+
+/* ---------- admin ---------- */
+
+add_action('wp_ajax_sb_pb_backfill', function () {   // sort older posts into categories, 40 at a time (read-only: nothing is posted)
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    @set_time_limit(120);
+    $c     = sb_share_cfg();
+    $after = sanitize_text_field((string) ($_POST['after'] ?? ''));
+    $pages = (array) sb_fbpub_pages();
+    $pid   = (string) key($pages);
+    if ('' === $pid) {
+        wp_send_json_error('Page not connected.');
+    }
+    $tok  = (string) $pages[$pid]['token'];
+    $args = array('fields' => 'id,message,created_time', 'limit' => 40);
+    if ('' !== $after) {
+        $args['after'] = $after;
+    }
+    $p = sb_share_graph($c, $pid . '/published_posts', $args, $tok);
+    if (is_wp_error($p)) {
+        wp_send_json_error($p->get_error_message());
+    }
+    $cats  = (array) get_option('sb_pb_cats', array());
+    $items = array();
+    foreach ((array) ($p['data'] ?? array()) as $x) {
+        $id = (string) ($x['id'] ?? '');
+        if ('' !== $id && !isset($cats[$id]) && '' !== trim((string) ($x['message'] ?? ''))) {
+            $items[$id] = (string) $x['message'];
+        } elseif ('' !== $id && !isset($cats[$id])) {
+            $cats[$id] = 'ক্যাম্পাস/ছবি';   // no caption: a picture post
+        }
+    }
+    foreach (sb_pb_classify($items) as $id => $cat) {
+        $cats[$id] = $cat;
+    }
+    update_option('sb_pb_cats', array_slice($cats, -1500, null, true), false);
+    $next = (string) ($p['paging']['cursors']['after'] ?? '');
+    wp_send_json_success(array('next' => empty($p['paging']['next']) ? '' : $next, 'total' => count($cats), 'counts' => array_count_values($cats)));
+});
+
+add_action('wp_ajax_sb_pb_sheet', function () {   // regen | del | save | ok
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    $id  = preg_replace('/[^\w_]/', '', (string) ($_POST['post'] ?? ''));
+    $act = (string) ($_POST['do'] ?? '');
+    $sh  = (array) get_option('sb_pb_sheets', array());
+    if ('' === $id) {
+        wp_send_json_error('No post.');
+    }
+    if ('del' === $act) {
+        unset($sh[$id]);
+        update_option('sb_pb_sheets', $sh, false);
+        wp_send_json_success('মুছে ফেলা হয়েছে।');
+    }
+    if ('regen' === $act) {
+        $pages = (array) sb_fbpub_pages();
+        $pid   = (string) key($pages);
+        $r     = sb_pb_make(sb_share_cfg(), (string) $pages[$pid]['token'], $id, true);
+        wp_send_json_success($r ? 'আবার তৈরি হয়েছে।' : 'তৈরি হয়নি।');
+    }
+    if (isset($sh[$id]) && 'ok' === $act) {
+        $sh[$id]['status'] = 'ok';
+        update_option('sb_pb_sheets', $sh, false);
+        wp_send_json_success('অনুমোদিত।');
+    }
+    if (isset($sh[$id]) && 'save' === $act) {   // text: "প্র: …\nউ: …" pairs
+        $qa = array();
+        $cur = null;
+        foreach (preg_split('/\R/u', wp_unslash((string) ($_POST['text'] ?? ''))) as $ln) {
+            $ln = trim($ln);
+            if (0 === strpos($ln, 'প্র:')) {
+                $cur = trim(mb_substr($ln, 3));
+            } elseif (0 === strpos($ln, 'উ:') && null !== $cur && '' !== $cur) {
+                $qa[] = array('q' => sanitize_text_field($cur), 'a' => sanitize_textarea_field(trim(mb_substr($ln, 2))));
+                $cur = null;
+            }
+        }
+        $sh[$id]['qa'] = array_slice($qa, 0, 10);
+        $sh[$id]['status'] = 'ok';
+        update_option('sb_pb_sheets', $sh, false);
+        wp_send_json_success('সেভ হয়েছে।');
+    }
+    wp_send_json_error('Unknown action.');
+});
+
+function sb_pb_panel() {
+    $cats = (array) get_option('sb_pb_cats', array());
+    $sh   = (array) get_option('sb_pb_sheets', array());
+    $cnt  = array_count_values($cats);
+    arsort($cnt);
+    $nonce = wp_create_nonce('sb_admin');
+    ?>
+    <details class="sb-pb" style="margin:10px 0;border:1px solid #c3c4c7;padding:8px 12px;background:#fff">
+        <summary><b>📚 পোস্ট প্লেবুক</b> — প্রতিটি পোস্টের ক্যাটাগরি ও আগে থেকে তৈরি প্রশ্ন-উত্তর (নিজে নিজেই তৈরি হয়; দেখা বা ঠিক করা ঐচ্ছিক)</summary>
+        <p class="description">নতুন পোস্ট দিলে AI নিজেই ক্যাটাগরি ঠিক করে ও সম্ভাব্য প্রশ্নের উত্তর লিখে রাখে; কমেন্টের উত্তর লেখার সময় এগুলো কাজে লাগে। আপনি কিছু ঠিক করলে সেটাই চূড়ান্ত।</p>
+        <p><button type="button" class="button" id="pb-fill">🗂 সর্বশেষ পোস্টগুলো ক্যাটাগরিতে ভাগ করুন (শুধু ভাগ, কিছু পোস্ট হয় না)</button> <span id="pb-st" class="description"><?php echo $cats ? esc_html(count($cats) . 'টি পোস্ট ভাগ করা আছে: ' . implode(' · ', array_map(function ($k, $v) { return $k . ' ' . $v; }, array_keys($cnt), $cnt))) : ''; ?></span></p>
+        <?php foreach (array_slice($sh, 0, 15, true) as $id => $s) : ?>
+            <div style="border-top:1px solid #eee;padding:6px 0" data-pb="<?php echo esc_attr($id); ?>">
+                <b><?php echo esc_html((string) ($s['cat'] ?? '')); ?></b> · <span class="description"><?php echo esc_html(wp_date('d M H:i', (int) ($s['t'] ?? 0)) . ' · ' . ('ok' === ($s['status'] ?? '') ? '✔ অনুমোদিত' : 'স্বয়ংক্রিয়')); ?></span><br>
+                <span class="description"><?php echo esc_html((string) ($s['cap'] ?? '')); ?></span>
+                <textarea rows="4" style="width:100%;margin-top:4px"><?php foreach ((array) ($s['qa'] ?? array()) as $x) { echo esc_textarea('প্র: ' . $x['q'] . "\nউ: " . $x['a'] . "\n"); } ?></textarea>
+                <button type="button" class="button button-small pb-do" data-do="save">✔ সেভ ও অনুমোদন</button>
+                <button type="button" class="button button-small pb-do" data-do="regen">🔄 আবার তৈরি</button>
+                <button type="button" class="button button-small pb-do" data-do="del">🗑 মুছুন</button>
+                <span class="description pb-m"></span>
+            </div>
+        <?php endforeach; ?>
+    </details>
+    <script>
+    (function(){var N='<?php echo esc_js($nonce); ?>';
+    function post(d){d.nonce=N;return fetch(ajaxurl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(d)}).then(function(r){return r.json();});}
+    var f=document.getElementById('pb-fill');
+    if(f){f.onclick=function(){var b=this,st=document.getElementById('pb-st'),after='',loops=0;b.disabled=true;
+      (function step(){st.textContent='⏳ ভাগ হচ্ছে… ('+loops*40+'টি দেখা হয়েছে)';
+        post({action:'sb_pb_backfill',after:after}).then(function(x){
+          if(!x.success){b.disabled=false;st.textContent='❌ '+x.data;return;}
+          loops++;after=x.data.next;
+          if(after&&loops<25){step();}else{b.disabled=false;st.textContent='✔ '+x.data.total+'টি পোস্ট ভাগ করা হয়েছে: '+Object.keys(x.data.counts).map(function(k){return k+' '+x.data.counts[k];}).join(' · ');}
+        }).catch(function(){b.disabled=false;st.textContent='❌ সংযোগ ব্যর্থ, আবার চাপুন (যা ভাগ হয়েছে তা সেভ আছে)';});})();};}
+    document.querySelectorAll('.pb-do').forEach(function(btn){btn.onclick=function(){var row=btn.closest('[data-pb]'),m=row.querySelector('.pb-m');m.textContent='⏳…';
+      post({action:'sb_pb_sheet','do':btn.dataset.do,post:row.dataset.pb,text:row.querySelector('textarea').value}).then(function(x){m.textContent=x.success?'✔ '+x.data:'❌ '+x.data;if(x.success&&btn.dataset.do!=='save'){setTimeout(function(){location.reload();},900);}});};});
+    })();
+    </script>
+    <?php
+}
