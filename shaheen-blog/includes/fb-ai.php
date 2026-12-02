@@ -488,7 +488,7 @@ function sb_fbai_notice_ctx($text, $caption = '') {
     return "\n--- ওয়েবসাইটে প্রকাশিত নোটিশ/ফলাফল (এখানে যা আছে তা-ই সত্য; যে শাখার নোটিশ এখানে আছে তার ফল প্রকাশিত, লিংক দাও; যা এখানে নেই তা অনুমান করবে না। নোটিশের নামে \"ইসলামিক স্কুল\" বা \"ইংলিশ ভার্সন\" থাকলে উত্তরে সেই পূর্ণ নামই লিখবে (যেমন \"নওগাঁ ইসলামিক স্কুলের ফলাফল প্রকাশিত হয়েছে। ফলাফল দেখুন: লিংক\"), সাথে \"শাখা\" শব্দ বসাবে না। শ্রেণির প্রশ্নে শুধু নোটিশের \"শ্রেণি\" লাইনে যা আছে তা-ই বলো; মেধাস্থানের শব্দ (প্রথম, চতুর্থ, পঞ্চম…) কখনো শ্রেণি নয়) ---\n" . implode("\n", $rows);
 }
 
-function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '') {
+function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '', $demo = false) {
     if (!function_exists('csa_claude')) {
         return new WP_Error('sb_fbai', 'AI engine (Site Agent) is not loaded.');
     }
@@ -498,7 +498,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '') {
         return array('skip' => true, 'why' => $hold, 'hold' => true);
     }
     $why = sb_fbai_social_reason($msg);
-    if ('' !== $why && (!$dm || 'শুধু ইমোজি/স্টিকার' === $why)) {   // comments of thanks / praise / emoji: a like is enough
+    if ('' !== $why && !$demo && (!$dm || 'শুধু ইমোজি/স্টিকার' === $why)) {   // comments of thanks / praise / emoji: a like is enough
         return array('skip' => true, 'why' => $why);
     }
     $c   = sb_share_cfg();
@@ -510,7 +510,8 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '') {
         $recent = array();   // result-date answers have the owner's fixed wording: do not vary them
     }
 
-    $u  = "--- পোস্টের ক্যাপশন ---\n" . ('' !== $ctx['caption'] ? mb_substr($ctx['caption'], 0, 1800) : '(ক্যাপশন নেই)') . "\n";
+    $u  = $demo ? "--- বিশেষ নির্দেশ ---\nএটি মালিকের নিজের ডেমো কমেন্ট। ধন্যবাদ-জাতীয় কমেন্ট হলেও skip করবে না; এক-দুই বাক্যের আন্তরিক উত্তর দেবে (পোস্ট যে শাখার, সেই শাখার নাম ধরে ধন্যবাদ জানাবে)।\n\n" : '';
+    $u .= "--- পোস্টের ক্যাপশন ---\n" . ('' !== $ctx['caption'] ? mb_substr($ctx['caption'], 0, 1800) : '(ক্যাপশন নেই)') . "\n";
     $u .= "\n--- পোস্টের " . ('video' === $ctx['kind'] ? 'ভিডিওতে' : ('photo' === $ctx['kind'] ? 'ছবিতে' : 'মিডিয়ায়')) . " যা দেখা/শোনা গেছে ---\n" . ('' !== $ctx['media'] ? $ctx['media'] : '(কিছু জানা নেই)') . "\n";
     if (!empty($ctx['web'])) {
         $u .= "\n--- পোস্টের লিংক থেকে পাওয়া তথ্য (ওয়েবসাইট/ইউটিউব) ---\n" . $ctx['web'] . "\n";
@@ -1138,7 +1139,11 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                             $more = true;
                             continue;   // out of time/quota: the rest waits for the next run
                         }
-                        $r = sb_fbai_compose($tok, (string) $post['id'], mb_substr($msg, 0, 1000), 'comment');
+                        $demo = false;
+                        foreach (preg_split('/\R+/', (string) get_option('sb_fbai_demo', "Md Maruf Hosen\nMd Maruf Hossain")) as $dn) {   // temporary: owner's own screen-recording comment (names, one per line)
+                            if ('' !== trim($dn) && mb_strtolower(trim($dn)) === mb_strtolower(trim((string) ($cm['from']['name'] ?? '')))) { $demo = true; }
+                        }
+                        $r = sb_fbai_compose($tok, (string) $post['id'], mb_substr($msg, 0, 1000), 'comment', '', $demo);
                         if (is_wp_error($r)) {
                             $err = $r->get_error_message();
                             $cut = true;
