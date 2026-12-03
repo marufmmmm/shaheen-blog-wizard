@@ -27,7 +27,7 @@ function sb_mf_mark($t) {
     if (sb_mf_is_bulk($t)) {
         return '📞';
     }
-    if (preg_match('/বই|boi\b|book|বুক|স্টোর|store/iu', $t)) {
+    if (preg_match('/বই|boi\b|(?<![a-z])book|(?<!ফেস)বুক|স্টোর|(?<![a-z])store/iu', $t)) {
         return '📚';
     }
     if (preg_match('/ভর্তি|vorti|bhorti|admission|ক্যাডেট|cadet|কোচিং|coaching|বেতন|খরচ|\bfee\b|বৃত্তি|britti|scholarship/iu', $t)) {
@@ -146,7 +146,7 @@ function sb_mf_rule($msg, $comment = false, $hl = array()) {
         }
         return array('reply' => $r . "\nবিস্তারিত জানতে ওয়েবসাইট: https://shaheen.edu.bd/branch/", 'mark' => '🟢', 'mode' => 'rule');
     }
-    if (preg_match('/বই|boi\b|book|বুক|স্টোর|store/iu', $low)) {
+    if (preg_match('/বই|boi\b|(?<![a-z])book|(?<!ফেস)বুক|স্টোর|(?<![a-z])store/iu', $low)) {
         if (sb_mf_is_bulk($m)) {
             return array('reply' => $pre . 'বেশি পরিমাণের অর্ডারে ডেলিভারি চার্জ কল করে জানানো হবে। আপনার নাম, মোবাইল নম্বর এবং কোন বই কতটি লাগবে জানালে আমাদের প্রতিনিধি যোগাযোগ করবেন।', 'mark' => '📞', 'mode' => 'rule');
         }
