@@ -170,11 +170,16 @@ function sb_mf_rule($msg, $comment = false, $hl = array()) {
         return null;   // place not found by name: the AI reads the whole branch list
     }
 
-    if (preg_match('/ক্যাডেট|cadet|কোচিং|coaching/iu', $low) && !preg_match('/ভর্তি|vorti|bhorti|admission|বেতন|ফি\b|খরচ|result|রেজাল্ট|ফলাফল/iu', $low)) {
+    // someone OFFERING a service / asking for work with us (photographer, designer, agency...): not an admission question -> point to the corporate contact, never the fee answer
+    if (!$comment && preg_match('/ফটোগ্রাফ|ভিডিওগ্রাফ|ফটোগ্রাফি|ভিডিওগ্রাফি|ডিজাইনার|গ্রাফিক|ভিডিও\s*এডিট|ওয়েবসাইট\s*(বানা|তৈরি|ডেভেলপ)|ডিজিটাল\s*মার্কেটিং|এজেন্সি|স্পন্সর|photograph|videograph|designer|agency|marketing|sponsor/iu', $low) && preg_match('/কাজ\s*(করি|করতে|করার)|সার্ভিস|সেবা|প্রস্তাব|পোর্টফোলিও|portfolio|আগ্রহী|সুযোগ\s*দিলে|সহযোগিতা|offer|proposal|work\s*with/iu', $low) && !preg_match('/ভর্তি|admission|বেতন|রেজাল্ট|ফলাফল|বৃত্তি/iu', $low)) {
+        return array('reply' => $pre . 'আপনার আগ্রহের জন্য ধন্যবাদ। আমরা একটি শিক্ষা প্রতিষ্ঠান (শাহীন শিক্ষা পরিবার)। আপনার পোর্টফোলিও ও যোগাযোগের তথ্যসহ আমাদের ইমেইলে পাঠান: corporate@shaheen.edu.bd। অথবা হেল্পলাইনে যোগাযোগ করুন: ০১৬২২-২২২১১১। প্রয়োজন মনে করলে সংশ্লিষ্ট বিভাগ আপনার সাথে যোগাযোগ করবে। ধন্যবাদ!', 'mark' => '📞', 'mode' => 'rule');
+    }
+
+    if (preg_match('/ক্যাডেট|cadet|কোচিং|coaching/iu', $low) && !preg_match('/ভর্তি|vorti|bhorti|admission|বেতন|(?<![\p{L}\p{M}])ফি(?![\p{L}\p{M}])|খরচ|result|রেজাল্ট|ফলাফল/iu', $low)) {
         return array('reply' => $pre . 'আমাদের অনলাইন ক্যাডেট কোচিংয়ে প্রি-ক্যাডেট (ক্লাস ৫) ও ক্যাডেট (ক্লাস ৬) ব্যাচ রয়েছে। বিস্তারিত দেখুন: https://shaheen.edu.bd/cadet-online/ । আপনার প্রশ্ন বা জানার থাকলে হোয়াটসঅ্যাপ করুন: ০১৩৩৪-৯৩৩৩০০ / ০১৭২২-৪৩৫১৫৫', 'mark' => '🟢', 'mode' => 'rule');
     }
 
-    if (preg_match('/ভর্তি|vorti|bhorti|admission|বেতন|বেতনের|\bfee\b|ফি\b|খরচ|beton|kharoch/iu', $low)) {
+    if (preg_match('/ভর্তি|vorti|bhorti|admission|বেতন|বেতনের|\bfee\b|(?<![\p{L}\p{M}])ফি(?![\p{L}\p{M}])|খরচ|beton|kharoch/iu', $low)) {
         $hits = sb_mf_branches($m);
         if ($hits) {
             $lines = array();
