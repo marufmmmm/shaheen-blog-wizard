@@ -917,6 +917,7 @@ add_action('wp_ajax_sb_fbai_auto', function () {
     $m = empty($_POST['m']) ? 0 : 1;
     if (($c && !(int) get_option('sb_fbai_auto_c', 0)) || ($m && !(int) get_option('sb_fbai_auto_m', 0))) {
         update_option('sb_fbai_auto_since', time(), false);   // only what arrives after switching on gets an answer
+        update_option('sb_fbai_run_last', 0, false);          // and the first look happens at the next tick
     }
     update_option('sb_fbai_auto_c', $c, false);
     update_option('sb_fbai_auto_m', $m, false);
@@ -999,7 +1000,19 @@ function sb_fbai_auto_schedule() {
     }
 }
 add_action('init', 'sb_fbai_auto_schedule');
-add_action('sb_fbai_auto_tick', 'sb_fbai_auto_run');
+/** The 5-minute tick is only a cheap alarm clock: the real work (find messages, check comments, answer) starts once every SB_FBAI_GAP seconds. */
+define('SB_FBAI_GAP', 7200);   // 2 hours; set in code only
+function sb_fbai_auto_gate() {
+    if (time() - (int) get_option('sb_fbai_run_last', 0) < SB_FBAI_GAP) {
+        return;
+    }
+    if (!(int) get_option('sb_fbai_auto_c', 0) && !(int) get_option('sb_fbai_auto_m', 0)) {
+        return;
+    }
+    update_option('sb_fbai_run_last', time(), false);
+    sb_fbai_auto_run();
+}
+add_action('sb_fbai_auto_tick', 'sb_fbai_auto_gate');
 add_action('sb_fbai_auto_more', 'sb_fbai_auto_run');
 
 /** Keep the answer in the memory page (status "auto" = sent by itself, not yet checked by the owner). */
@@ -1336,7 +1349,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
             update_option('sb_fbai_threads', $th, false);
         }
         if ((int) get_option('sb_fbai_auto_m', 0) && $sent < $max) {
-            $m = sb_share_graph($c, $pid . '/conversations', array('fields' => 'id,updated_time,participants,messages.limit(6){id,message,from,created_time}', 'limit' => 25), $tok);
+            $m = sb_share_graph($c, $pid . '/conversations', array('fields' => 'id,updated_time,participants,messages.limit(6){id,message,from,created_time}', 'limit' => 100), $tok);
             $send   = (int) get_option('sb_mf_send', 0);
             $msince = (int) get_option('sb_mf_since', $since);
             $mtry   = (array) get_option('sb_fbai_m_try', array());   // message id => time of the last AI attempt that could not be sent / was only a draft: never pay for the same message twice
@@ -1540,7 +1553,7 @@ function sb_fbai_hook(WP_REST_Request $r) {
             @ignore_user_abort(true);
             sleep(20);   // let the burst finish, then answer everything new in one go
             delete_transient('sb_fbai_auto_lock_hook');
-            sb_fbai_auto_run();
+            sb_fbai_auto_gate();
         });
     }
     return new WP_REST_Response('ok', 200);
