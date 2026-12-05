@@ -282,9 +282,19 @@ function csa_record_usage( $entry, $usage, $feature = '' ) {
 	$GLOBALS['csa_last_cost'] = $cost;
 	// Same USD ledger as the blog writer, so the monthly bill covers SEO, chat and every other Site Agent use.
 	if ( function_exists( 'sb_ledger_add' ) && $cost > 0 ) {
+		if ( 0 === strpos( (string) $feature, 'fb_' ) && ! isset( $GLOBALS['sb_meter_last'] ) ) {
+			$GLOBALS['sb_meter_last'] = array( 'model' => (string) ( $entry['id'] ?? '' ), 'in' => $in, 'out' => $out, 'cached' => $cr, 'calls' => 1 );   // Facebook rows keep their tokens, so the cost can be checked later
+		}
+		$luna = isset( $entry['key'] ) && 'gpt-luna' === $entry['key'] && ! isset( $GLOBALS['sb_mult_force'] );
+		if ( $luna ) {
+			$GLOBALS['sb_mult_force'] = 1.5;   // Luna replies are billed at real cost x 1.5
+		}
 		$GLOBALS['sb_ledger_model'] = (string) ( $entry['provider'] ?? '' );   // 'openai' rows are covered by the provider cost page; Claude / Kimi rows are not
 		sb_ledger_add( get_current_user_id(), 'agent_' . ( $feature ? $feature : 'chat' ), max( 1, (int) ceil( $cost / SB_RAW_USD_PER_CREDIT ) ), 0, $cost );
 		unset( $GLOBALS['sb_ledger_model'] );
+		if ( ! empty( $luna ) ) {
+			unset( $GLOBALS['sb_mult_force'] );
+		}
 	}
 	if ( ! empty( $GLOBALS['csa_current_chat'] ) ) {
 		$cc                                  = get_option( 'csa_chatcost', array() );

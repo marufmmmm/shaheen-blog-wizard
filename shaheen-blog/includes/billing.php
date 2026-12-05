@@ -798,6 +798,15 @@ add_action('wp_ajax_sb_bill_keys', function () {
         if ('' !== $key && isset($urls[$k])) {
             $r = wp_remote_get($urls[$k], array('timeout' => 15, 'headers' => array('x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'Authorization' => 'Bearer ' . $key)));
             $row['http'] = is_wp_error($r) ? $r->get_error_message() : (int) wp_remote_retrieve_response_code($r);
+            if ('openai' === $k && !is_wp_error($r)) {
+                $ids = array();
+                foreach ((array) (json_decode(wp_remote_retrieve_body($r), true)['data'] ?? array()) as $mm) {
+                    if (preg_match('/luna|terra|sol|astra/i', (string) ($mm['id'] ?? ''))) {
+                        $ids[] = $mm['id'];
+                    }
+                }
+                $row['models'] = $ids;
+            }
         }
         $out[] = $row;
     }

@@ -36,6 +36,7 @@ function csa_builtin_models() {
 		// DeepSeek
 		// OpenAI (ChatGPT)
 		'gpt-terra'      => array( 'provider' => 'openai', 'id' => 'gpt-6.1-terra', 'label' => 'GPT-6.1 Terra', 'in' => 1, 'out' => 5, 'cache' => 0.05, 'vision' => true, 'code' => 5, 'bn' => 5, 'tier' => 'good', 'best' => 'ChatGPT Terra: fast, cheap, strong Bangla; good default for writing, SEO text and edits' ),
+		'gpt-luna'       => array( 'provider' => 'openai', 'id' => 'gpt-6-luna', 'label' => 'GPT-6 Luna', 'in' => 0.1, 'out' => 0.5, 'cache' => 0.01, 'vision' => true, 'code' => 3, 'bn' => 3, 'tier' => 'save', 'best' => 'Smallest, cheapest OpenAI model: short routine replies. Price entered at the safe (higher) end of what OpenAI lists.' ),
 		'gpt-astra'      => array( 'provider' => 'openai', 'id' => 'gpt-6-astra', 'label' => 'GPT-6 Astra', 'in' => 10, 'out' => 50, 'cache' => 1, 'vision' => true, 'code' => 5, 'bn' => 5, 'tier' => 'premium', 'best' => 'OpenAI\'s strongest and most expensive model; not needed for website work' ),
 		// Google (Gemini)
 	);

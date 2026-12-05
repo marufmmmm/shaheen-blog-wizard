@@ -263,10 +263,15 @@ function sb_fbai_see($c, $tok, $vid, $img_url, $video) {
 }
 
 /** 7 of 10 replies on Terra, 3 on Kimi, in a shuffled bag (unpredictable order, exact ratio). */
-function sb_fbai_pick_model() {
+function sb_fbai_pick_model($msg = '') {
     $fixed = (string) get_option('sb_fbai_model', 'gpt-terra');
-    if (!in_array($fixed, array('gpt-terra', 'sonnet55', 'opus', 'gpt-astra'), true)) {
+    if (!in_array($fixed, array('gpt-terra', 'gpt-luna', 'sonnet55', 'opus', 'gpt-astra'), true)) {
         $fixed = 'gpt-terra';
+    }
+    // Short, routine questions go to the cheap Luna; anything about money, dates, numbers or admission stays on Terra.
+    $hard = '' === trim((string) $msg) || mb_strlen((string) $msg) > 160 || preg_match('/ফি|ফী|বেতন|টাকা|ভর্তি|তারিখ|কবে|সময়|ফোন|নম্বর|নাম্বার|বৃত্তি|সিলেবাস|রুটিন|ক্যাডেট|fee|admission|date|time|phone|number|scholar|syllabus|routine|cadet|price|cost/iu', (string) $msg);
+    if (!$hard && 'gpt-terra' === $fixed && function_exists('csa_model') && csa_model('gpt-luna') && '' !== csa_provider_key('openai')) {
+        return 'gpt-luna';
     }
     if (function_exists('csa_model') && csa_model($fixed)) {
         return $fixed;
@@ -566,7 +571,7 @@ function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '', $d
     }
     $u .= "\n=== " . ($dm ? ('' !== $post ? 'মেসেঞ্জারে ইনবক্স মেসেজ (এই গ্রাহক উপরের পোস্টে কমেন্ট করার পর ইনবক্সে এসেছেন; পোস্টের বিষয়ের সাথে মিলিয়ে উত্তর দাও)' : 'মেসেঞ্জারে ইনবক্স মেসেজ (সৌজন্য সম্ভাষণ দিয়ে শুরু করা যায়; পোস্টের প্রসঙ্গ নেই)') : 'কমেন্ট') . " ===\n" . $msg . "\n\nশুধু JSON দাও।";
 
-    $key = sb_fbai_pick_model();
+    $key = sb_fbai_pick_model($msg);
     $res = csa_claude(array(array('role' => 'user', 'content' => $u)), sb_fbai_system(), array('task' => 'chat', 'model_key' => $key, 'max_tokens' => 700, 'feature' => 'fb_reply'));
     if (is_wp_error($res) && 'gpt-terra' !== $key) {
         $key = 'gpt-terra';   // Kimi failed: Terra
