@@ -778,5 +778,33 @@ add_action('wp_ajax_sb_bill_analyze', function () {
     $feat = (array) $wpdb->get_results($wpdb->prepare("SELECT feature, COUNT(*) n, SUM(bill_usd) b, SUM(raw_usd) r, MAX(bill_usd) mx FROM {$t} WHERE t >= %d GROUP BY feature ORDER BY b DESC LIMIT 25", $from), ARRAY_A);
     $df   = (array) $wpdb->get_results($wpdb->prepare("SELECT FROM_UNIXTIME(t + %d, '%%m-%%d') d, feature, COUNT(*) n, SUM(bill_usd) b FROM {$t} WHERE t >= %d GROUP BY d, feature HAVING b > 0.2 ORDER BY d, b DESC", $tz, $from), ARRAY_A);
     $big  = (array) $wpdb->get_results($wpdb->prepare("SELECT FROM_UNIXTIME(t + %d, '%%m-%%d %%H:%%i') w, feature, bill_usd b, raw_usd r, credits c FROM {$t} WHERE t >= %d ORDER BY bill_usd DESC LIMIT 12", $tz, $from), ARRAY_A);
-    wp_send_json_success(array('day' => $day, 'feat' => $feat, 'day_feat' => $df, 'top' => $big));
+    $mod  = (array) $wpdb->get_results($wpdb->prepare("SELECT model, COUNT(*) n, SUM(raw_usd) r, SUM(bill_usd) b, SUM(tok_in) ti, SUM(tok_out) `to`, SUM(tok_cached) tc FROM {$t} WHERE t >= %d GROUP BY model ORDER BY r DESC", $from));
+    $fm   = (array) $wpdb->get_results($wpdb->prepare("SELECT feature, model, COUNT(*) n, SUM(raw_usd) r, AVG(tok_in) ai, AVG(tok_out) ao, AVG(tok_cached) ac FROM {$t} WHERE t >= %d GROUP BY feature, model ORDER BY r DESC LIMIT 25", $from));
+    $hr   = (array) $wpdb->get_results($wpdb->prepare("SELECT FROM_UNIXTIME(t + %d, '%%m-%%d %%H') h, COUNT(*) n, SUM(raw_usd) r FROM {$t} WHERE t >= %d AND feature IN ('agent_fb_reply','agent_fb_check') GROUP BY h ORDER BY h DESC LIMIT 36", $tz, $from));
+    wp_send_json_success(array('day' => $day, 'feat' => $feat, 'day_feat' => $df, 'top' => $big, 'model' => $mod, 'feat_model' => $fm, 'hours' => $hr, 'mo_opt' => get_option('csa_usage', array()), 'day_opt' => get_option('csa_usage_day', array())));
+});
+
+/** Read-only: which AI keys are set and whether each provider answers (free "list models" call; key values never shown). */
+add_action('wp_ajax_sb_bill_keys', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options') || !function_exists('csa_providers')) {
+        wp_send_json_error('No permission.');
+    }
+    $out = array();
+    $urls = array('anthropic' => 'https://api.anthropic.com/v1/models', 'moonshot' => 'https://api.moonshot.ai/v1/models', 'openai' => 'https://api.openai.com/v1/models');
+    foreach (csa_providers() as $k => $p) {
+        $key = csa_provider_key($k);
+        $row = array('provider' => $k, 'set' => '' !== $key, 'len' => strlen($key), 'tail' => '' !== $key ? substr($key, -4) : '');
+        if ('' !== $key && isset($urls[$k])) {
+            $r = wp_remote_get($urls[$k], array('timeout' => 15, 'headers' => array('x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'Authorization' => 'Bearer ' . $key)));
+            $row['http'] = is_wp_error($r) ? $r->get_error_message() : (int) wp_remote_retrieve_response_code($r);
+        }
+        $out[] = $row;
+    }
+    $gem = '';
+    foreach (array('gemini_key', 'key_gemini', 'sb_gemini_key') as $o) {
+        $v = (string) get_option($o, '');
+        if ('' !== $v) { $gem = $o; break; }
+    }
+    wp_send_json_success(array('keys' => $out, 'gemini_opt' => $gem, 'fb_model' => get_option('sb_fbai_model', 'gpt-terra'), 'check_model' => get_option('sb_fbai_check_model', ''), 'eco' => function_exists('csa_eco') ? csa_eco() : null));
 });
