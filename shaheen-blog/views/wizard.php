@@ -62,7 +62,7 @@ $costs['research'] = max(0, (int) sb_get('cost_research'));
     <?php if ($rw) : ?><div class="sba-note">🔁 <strong>রিরাইট:</strong> শুধু পেজ ১-এর "কার লেখা" অংশটুকু আলাদা: অন্যের লেখা পেস্ট করুন বা তার লিংক দিন। AI তথ্য ঠিক রেখে সহজ নিজের ভাষায় নতুন করে লিখবে। এরপর পেজ ২ (ঠিক করুন) ও পেজ ৩ (সামারি, FAQ, SEO, ছবি) নতুন লেখার মতোই।</div><script>window.SB_REWRITE = true;</script><?php endif; ?>
     <?php sb_credit_pill(); ?>
 
-    <div class="sba-note">✏️ পোস্টের লেখা, ছবি, ক্যাটাগরি, তারিখ এডিট করতে <strong>কোনো খরচ লাগে না</strong>। খরচ হয় শুধু AI বাটনে ক্লিক করলে।</div>
+    <div class="sba-note">✏️ পোস্টের লেখা, ছবি, ক্যাটাগরি, তারিখ এডিট করতে <strong>কোনো বিল হয় না</strong>। বিল হয় শুধু AI বাটনে ক্লিক করলে।</div>
 
     <?php $d['autosave'] = sb_autosave_get($post ? $post->ID : 0); ?>
     <script>window.SB_POST = <?php echo wp_json_encode(array_merge($d, array('src_names' => sb_src_info(get_current_user_id(), isset($d['id']) ? $d['id'] : 0)))); ?>;</script>

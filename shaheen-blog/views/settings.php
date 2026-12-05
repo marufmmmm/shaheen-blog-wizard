@@ -48,7 +48,7 @@ if (!SB_Lock::is_unlocked()) : ?>
                 <input type="password" name="admin_key" value="" autocomplete="new-password" placeholder="<?php echo $has_ak ? '••••••••••• (সংরক্ষিত আছে, বদলাতে নতুন কী লিখুন)' : 'sk-admin-…'; ?>">
             </label>
             <?php if ($has_ak) : ?><label class="sba-inline-check"><input type="checkbox" name="remove_admin_key" value="1"> Admin Key মুছে ফেলুন</label><?php endif; ?>
-            <label>OpenAI Project ID <small>(শুধু এই সাইটের খরচ আনতে; যেমন proj_abc123। ফাঁকা রাখলে পুরো অ্যাকাউন্টের খরচ ধরা হবে)</small>
+            <label>OpenAI Project ID <small>(শুধু এই সাইটের ব্যবহার আনতে; যেমন proj_abc123। ফাঁকা রাখলে পুরো অ্যাকাউন্টের ব্যবহার ধরা হবে)</small>
                 <input type="text" name="api_project" value="<?php echo esc_attr($s('api_project')); ?>" placeholder="proj_…">
             </label>
             <label>এই সংস্করণের আগের বিল (USD, VAT ছাড়া) <small>(প্রথম সফল সিঙ্কের মাসে এটি আগের ব্যবহার হিসেবে যোগ হয়; এরপর থেকে বিল প্রতি ২ ঘণ্টায় নিজে আপডেট হয়। ফাঁকা = ১৮.০০)</small>
@@ -95,7 +95,7 @@ $render = function ($name, $cur, $blank) use ($cat) {
                 <small><b>০ = সীমাহীন</b> (ক্লায়েন্ট যত ব্যবহার করবে তত বিল)। অংক দিলে এই ডলার শেষ হলে মাসের বাকি সময় AI বন্ধ।</small>
             </label>
             <label class="sba-inline-check"><input type="checkbox" name="flex_on" value="1" <?php checked((int) $s('flex_on')); ?>> ⚡ লম্বা আর্টিকেল OpenAI Flex-এ লিখুন (অর্ধেক দাম, একটু ধীর)</label>
-            <p class="sba-muted" style="margin-top:-4px">Flex ব্যস্ত থাকলে বা মডেল Flex না চাইলে নিজে Standard-এ চলে যায়। শিরোনাম, মেটা, চ্যাট ইত্যাদি সবসময় Standard (সাথে সাথে)। Flex-এ খরচ কমলে বিলও আসল খরচ অনুযায়ী কমে।</p>
+            <p class="sba-muted" style="margin-top:-4px">Flex ব্যস্ত থাকলে বা মডেল Flex না চাইলে নিজে Standard-এ চলে যায়। শিরোনাম, মেটা, চ্যাট ইত্যাদি সবসময় Standard (সাথে সাথে)। Flex-এ চললে বিলও কমে।</p>
             <label>VAT %
                 <input type="number" min="0" max="50" step="0.5" name="vat_pct" value="<?php echo esc_attr($s('vat_pct')); ?>">
                 <small>ভাউচারে মাসিক API স্টেটমেন্টের সাথে এই হারে VAT যোগ হয় (ডিফল্ট ৫%)।</small>

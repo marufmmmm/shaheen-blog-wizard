@@ -84,7 +84,7 @@ $blog_page = (int) get_option('sb_blog_page_id');
             <?php endif; ?>
         </div>
         <div class="sba-card">
-            <h2>AI ব্যবহার ও খরচ <span class="sba-muted" style="font-weight:400;font-size:12px">(গত ২ মাস)</span></h2>
+            <h2>AI ব্যবহার ও বিল <span class="sba-muted" style="font-weight:400;font-size:12px">(গত ২ মাস)</span></h2>
             <?php $uses = sb_ledger_recent(); ?>
             <?php if (!$uses) : ?>
                 <p class="sba-muted">এখনো কোনো AI ব্যবহার হয়নি।</p>

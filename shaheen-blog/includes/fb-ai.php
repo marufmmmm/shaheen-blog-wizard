@@ -800,7 +800,7 @@ function sb_page_fbmemory() {
             <label><input type="checkbox" id="fa-m" <?php checked((int) get_option('sb_fbai_auto_m', 0), 1); ?>> মেসেঞ্জার মেসেজের উত্তর নিজে দেবে (২৪ ঘণ্টার মধ্যের মেসেজ)</label></p>
             <p class="description" style="margin:0">প্রতি ১ ঘণ্টায় একবার গত ২৪ ঘণ্টার সব নতুন কমেন্ট/মেসেজ দেখে (নতুনগুলো আগে; ধন্যবাদ/শুভেচ্ছা/ইমোজিতে শুধু লাইক)। চালু করার আগের কিছুতে উত্তর দেয় না। ধন্যবাদ/ইমোজি কমেন্ট বাদ। সব উত্তর নিচে "🤖 অটো" চিহ্নে জমা হয়; ভুল হলে বদলে দিন বা বাতিল করুন, পরের বার সেটা মানবে।
             <?php $lr = (array) get_option('sb_fbai_auto_last', array()); if ($lr) { echo '<br>সর্বশেষ চালানো: ' . esc_html(wp_date('d M, H:i', (int) ($lr['t'] ?? 0))) . ' · পাঠানো ' . (int) ($lr['sent'] ?? 0) . 'টি' . (!empty($lr['err']) ? ' · ⚠ ' . esc_html((string) $lr['err']) : ''); } ?></p>
-            <p style="margin:6px 0"><b>উত্তর লেখার AI:</b> <select id="fa-model"><?php $cm = (string) get_option('sb_fbai_model', 'gpt-terra'); foreach (array('gpt-terra' => 'GPT Terra (সাশ্রয়ী, ডিফল্ট)', 'sonnet55' => 'Claude Sonnet 5.5 (বাংলায় ভালো, ২× খরচ)', 'opus' => 'Claude Opus (৪× খরচ)', 'gpt-astra' => 'GPT-6 Astra (সবচেয়ে দামি, ১০× খরচ)') as $k => $l) { echo '<option value="' . esc_attr($k) . '"' . selected($cm, $k, false) . '>' . esc_html($l) . '</option>'; } ?></select> <span id="fa-model2" class="description"></span></p>
+            <p style="margin:6px 0"><b>উত্তর লেখার AI:</b> <select id="fa-model"><?php $cm = (string) get_option('sb_fbai_model', 'gpt-terra'); foreach (array('gpt-terra' => 'GPT Terra (ডিফল্ট; ছোট সাধারণ প্রশ্নে অটো Luna)', 'sonnet55' => 'Claude Sonnet 5.5 (বাংলায় ভালো)', 'opus' => 'Claude Opus', 'gpt-astra' => 'GPT-6 Astra') as $k => $l) { echo '<option value="' . esc_attr($k) . '"' . selected($cm, $k, false) . '>' . esc_html($l) . '</option>'; } ?></select> <span id="fa-model2" class="description"></span></p>
             <details style="margin:8px 0"><summary><b>⚡ ওয়েবহুক (কমেন্ট আসামাত্র সঙ্গে সঙ্গে দেখবে)</b> <span class="description"><?php echo get_option('sb_fbai_hook_seen') ? '— সর্বশেষ সংকেত: ' . esc_html(wp_date('d M H:i', (int) get_option('sb_fbai_hook_seen'))) : '— এখনো কোনো সংকেত আসেনি'; ?></span></summary>
                 <?php $hvt = (string) get_option('sb_fbai_hook_vt', ''); if ('' === $hvt) { $hvt = wp_generate_password(24, false); update_option('sb_fbai_hook_vt', $hvt, false); } ?>
                 <p class="description" style="margin:6px 0">Meta অ্যাপ → Webhooks → <b>Page</b> → Callback URL ও Verify token এই দুটো বসিয়ে Verify করুন, তারপর <b>feed</b>-এ Subscribe করুন।</p>
@@ -1421,7 +1421,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         $why = 'কমেন্ট থেকে আসা, লিড-পর্যায়ের নয়';
                     } else {
                         if ((float) get_option('sb_mf_cap', 0) > 0 && sb_mf_cost_today() >= (float) get_option('sb_mf_cap', 0)) {
-                            sb_mf_log($mid, $name, $msg, '', 'none', $mark, $comment, false, 'দৈনিক AI খরচের সীমা পূর্ণ');
+                            sb_mf_log($mid, $name, $msg, '', 'none', $mark, $comment, false, 'দৈনিক AI সীমা পূর্ণ');
                             continue;
                         }
                         $r = sb_fbai_compose($tok, sb_mf_post_for($name), mb_substr($msg, 0, 1000), 'message', $hist_txt);
