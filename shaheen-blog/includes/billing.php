@@ -762,3 +762,21 @@ function sb_page_audit() {
     }
     echo '</tbody></table><p>Rows made before this version have no token numbers (shown as 0).</p></div>';
 }
+
+/** Read-only: where the money went — per day and per feature over the last N days (admin only). */
+add_action('wp_ajax_sb_bill_analyze', function () {
+    check_ajax_referer('sb_admin', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('No permission.');
+    }
+    global $wpdb;
+    $t    = sb_ledger_table();
+    $days = max(1, min(31, (int) ($_POST['days'] ?? 7)));
+    $from = time() - $days * DAY_IN_SECONDS;
+    $tz   = (int) (wp_timezone()->getOffset(new DateTime('now')));
+    $day  = (array) $wpdb->get_results($wpdb->prepare("SELECT FROM_UNIXTIME(t + %d, '%%m-%%d') d, COUNT(*) n, SUM(bill_usd) b, SUM(raw_usd) r FROM {$t} WHERE t >= %d GROUP BY d ORDER BY d", $tz, $from), ARRAY_A);
+    $feat = (array) $wpdb->get_results($wpdb->prepare("SELECT feature, COUNT(*) n, SUM(bill_usd) b, SUM(raw_usd) r, MAX(bill_usd) mx FROM {$t} WHERE t >= %d GROUP BY feature ORDER BY b DESC LIMIT 25", $from), ARRAY_A);
+    $df   = (array) $wpdb->get_results($wpdb->prepare("SELECT FROM_UNIXTIME(t + %d, '%%m-%%d') d, feature, COUNT(*) n, SUM(bill_usd) b FROM {$t} WHERE t >= %d GROUP BY d, feature HAVING b > 0.2 ORDER BY d, b DESC", $tz, $from), ARRAY_A);
+    $big  = (array) $wpdb->get_results($wpdb->prepare("SELECT FROM_UNIXTIME(t + %d, '%%m-%%d %%H:%%i') w, feature, bill_usd b, raw_usd r, credits c FROM {$t} WHERE t >= %d ORDER BY bill_usd DESC LIMIT 12", $tz, $from), ARRAY_A);
+    wp_send_json_success(array('day' => $day, 'feat' => $feat, 'day_feat' => $df, 'top' => $big));
+});
