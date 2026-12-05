@@ -262,12 +262,12 @@ function sb_mf_facts_ok($reply) {
 }
 
 /** Second AI (cheap) judges whether the draft answers THIS question in the flow of the chat. Returns [ok, why]. Fails open if the check itself breaks. */
-function sb_mf_check($msg, $hist, $reply) {
+function sb_mf_check($msg, $hist, $reply, $by = '') {
     if (!function_exists('csa_claude')) {
         return array(true, '');
     }
     $u = ('' !== $hist ? "চ্যাটের আগের কথা:\n" . $hist . "\n\n" : '') . "গ্রাহকের নতুন মেসেজ: " . $msg . "\n\nপেজের খসড়া উত্তর: " . $reply . "\n\nযাচাই করো: (১) উত্তরটা কি এই মেসেজের সাথে সরাসরি সম্পর্কিত? (২) আগের কথার ধারা ঠিক আছে? অকারণ বা ভিন্ন বিষয়ের প্রশ্ন, বা গ্রাহক যা জানতে চাননি এমন কথা নেই? (৩) ইসলামিক স্কুল/ইংলিশ ভার্সন/সাধারণ শাখা গুলিয়ে যায়নি? শুধু JSON: {\"ok\":true বা false,\"why\":\"এক বাক্যে কারণ\"}";
-    $res = csa_claude(array(array('role' => 'user', 'content' => $u)), 'তুমি কঠোর যাচাইকারী। শুধু JSON দাও।', array('task' => 'chat', 'model_key' => 'gpt-terra', 'max_tokens' => 120, 'feature' => 'fb_check'));
+    $res = csa_claude(array(array('role' => 'user', 'content' => $u)), 'তুমি কঠোর যাচাইকারী। শুধু JSON দাও।', array('task' => 'chat', 'model_key' => (false !== stripos((string) $by, 'luna') && function_exists('csa_model') && csa_model('gpt-luna')) ? 'gpt-luna' : 'gpt-terra', 'max_tokens' => 120, 'feature' => 'fb_check'));
     if (is_wp_error($res)) {
         return array(true, '');
     }

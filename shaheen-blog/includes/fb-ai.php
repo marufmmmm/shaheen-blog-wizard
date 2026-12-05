@@ -496,7 +496,22 @@ function sb_fbai_notice_ctx($text, $caption = '') {
     return "\n--- ওয়েবসাইটে প্রকাশিত নোটিশ/ফলাফল (এখানে যা আছে তা-ই সত্য; যে শাখার নোটিশ এখানে আছে তার ফল প্রকাশিত, লিংক দাও; যা এখানে নেই তা অনুমান করবে না। একাধিক বছরের নোটিশ থাকলে সর্বশেষ বছরের নোটিশ অনুযায়ী উত্তর দাও এবং উত্তরে বছরটি লেখো (যেমন '২০২৬ সালের বৃত্তি পরীক্ষার ফলাফল'); কেউ আগের বছরের কথা জিজ্ঞেস করলে সেই বছরের নোটিশের লিংক দাও; কমেন্ট কয়েক মাস পরে এলেও ফল প্রকাশিত থাকলে 'ফলাফল প্রকাশিত হয়েছে' বলে লিংক দাও, 'আসেনি' বলবে না। নোটিশের নামে \"ইসলামিক স্কুল\" বা \"ইংলিশ ভার্সন\" থাকলে উত্তরে সেই পূর্ণ নামই লিখবে (যেমন \"নওগাঁ ইসলামিক স্কুলের ফলাফল প্রকাশিত হয়েছে। ফলাফল দেখুন: লিংক\"), সাথে \"শাখা\" শব্দ বসাবে না। শ্রেণির প্রশ্নে শুধু নোটিশের \"শ্রেণি\" লাইনে যা আছে তা-ই বলো; মেধাস্থানের শব্দ (প্রথম, চতুর্থ, পঞ্চম…) কখনো শ্রেণি নয়) ---\n" . implode("\n", $rows);
 }
 
+/** Most the automatic Facebook answers may spend in one day (real cost, site time zone). Set in code only. */
+define('SB_FBAI_DAY_CAP', 1.0);
+function sb_fbai_cap_hit() {
+    global $wpdb;
+    $from = strtotime(wp_date('Y-m-d') . ' 00:00:00 ' . wp_timezone_string());
+    if (!$from) {
+        $from = time() - 86400;
+    }
+    $spent = (float) $wpdb->get_var($wpdb->prepare('SELECT SUM(raw_usd) FROM ' . sb_ledger_table() . " WHERE t >= %d AND feature LIKE 'agent_fb%%'", $from));
+    return $spent >= SB_FBAI_DAY_CAP;
+}
+
 function sb_fbai_compose($tok, $post, $msg, $channel = 'comment', $hist = '', $demo = false) {
+    if (!empty($GLOBALS['sb_fbai_in_auto']) && sb_fbai_cap_hit()) {
+        return new WP_Error('sb_fbai_cap', 'আজকের AI সীমা পূর্ণ — কাল সকালে আবার চলবে');
+    }
     if (!function_exists('csa_claude')) {
         return new WP_Error('sb_fbai', 'AI engine (Site Agent) is not loaded.');
     }
@@ -1156,6 +1171,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
         return;
     }
     set_transient('sb_fbai_auto_lock', time(), 300);
+    $GLOBALS['sb_fbai_in_auto'] = 1;
     @set_time_limit(0);
     $t0 = time();
     $c     = sb_share_cfg();
@@ -1445,7 +1461,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                             if ('' !== $fx) {
                                 $why = 'তথ্য যাচাইয়ে আটকেছে: ' . $fx; $reply = ''; $mark = '⚠';
                             } else {
-                                list($okc, $wc) = sb_mf_check($msg, $hist_txt, $reply);
+                                list($okc, $wc) = sb_mf_check($msg, $hist_txt, $reply, (string) ($r['model'] ?? ''));
                                 $cost += SB_MF_CHECK_COST;
                                 if (!$okc) {
                                     $why = 'যাচাইকারী আটকেছে: ' . $wc; $reply = ''; $mark = '⚠';
