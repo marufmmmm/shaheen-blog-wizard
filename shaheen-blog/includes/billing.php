@@ -806,5 +806,9 @@ add_action('wp_ajax_sb_bill_keys', function () {
         $v = (string) get_option($o, '');
         if ('' !== $v) { $gem = $o; break; }
     }
-    wp_send_json_success(array('keys' => $out, 'gemini_opt' => $gem, 'fb_model' => get_option('sb_fbai_model', 'gpt-terra'), 'check_model' => get_option('sb_fbai_check_model', ''), 'eco' => function_exists('csa_eco') ? csa_eco() : null));
+    global $wpdb;
+    $tz = (int) (wp_timezone()->getOffset(new DateTime('now')));
+    $last = (array) $wpdb->get_results($wpdb->prepare("SELECT FROM_UNIXTIME(t + %d, '%%m-%%d %%H:%%i:%%s') w, feature, model, raw_usd r, note FROM " . sb_ledger_table() . " WHERE feature LIKE 'agent_fb%%' ORDER BY id DESC LIMIT 14", $tz));
+    $st = array('now' => current_time('m-d H:i:s'), 'auto_c' => get_option('sb_fbai_auto_c'), 'auto_m' => get_option('sb_fbai_auto_m'), 'last' => get_option('sb_fbai_auto_last'), 'next' => wp_next_scheduled('sb_fbai_auto_tick'), 'more' => wp_next_scheduled('sb_fbai_auto_more'), 'since' => get_option('sb_fbai_auto_since'), 'done_n' => count((array) get_option('sb_fbai_auto_done', array())));
+    wp_send_json_success(array('state' => $st, 'last_rows' => $last, 'keys' => $out, 'gemini_opt' => $gem, 'fb_model' => get_option('sb_fbai_model', 'gpt-terra'), 'check_model' => get_option('sb_fbai_check_model', ''), 'eco' => function_exists('csa_eco') ? csa_eco() : null));
 });
