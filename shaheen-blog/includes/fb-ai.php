@@ -1266,7 +1266,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         $w = sb_fbpub_call($c, $cid . '/comments', array('message' => $r['reply']), $tok);
                         if (is_wp_error($w)) {
                             $err = 'উত্তর পোস্ট হয়নি: ' . $w->get_error_message();
-                            unset($done[$cid]);   // not posted: it must be tried again next time
+                            $done[$cid] = time();   // not posted: given up (a retry would pay for the same AI answer again); the error stays visible in the status line
                             $cut = true;
                             continue;
                         }
@@ -1323,7 +1323,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                             continue;
                         }
                         $w2 = sb_fbpub_call($c, $rid2 . '/comments', array('message' => $r2['reply']), $tok);
-                        if (is_wp_error($w2)) { $err = 'ফলো-আপ পোস্ট হয়নি: ' . $w2->get_error_message(); unset($done[$rid2]); continue; }
+                        if (is_wp_error($w2)) { $err = 'ফলো-আপ পোস্ট হয়নি: ' . $w2->get_error_message(); $done[$rid2] = time(); continue; }
                         $sent++;
                         sleep(mt_rand(1, 3));
                         sb_fbai_day('rep');
@@ -1339,6 +1339,12 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
             $m = sb_share_graph($c, $pid . '/conversations', array('fields' => 'id,updated_time,participants,messages.limit(6){id,message,from,created_time}', 'limit' => 25), $tok);
             $send   = (int) get_option('sb_mf_send', 0);
             $msince = (int) get_option('sb_mf_since', $since);
+            $mtry   = (array) get_option('sb_fbai_m_try', array());   // message id => time of the last AI attempt that could not be sent / was only a draft: never pay for the same message twice
+            foreach ($mtry as $k => $tt) {
+                if (time() - (int) $tt > 90000) {
+                    unset($mtry[$k]);
+                }
+            }
             if (is_wp_error($m)) {
                 $err = 'মেসেজ: ' . $m->get_error_message();
             } else {
@@ -1347,7 +1353,7 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                     $mid  = (string) ($last['id'] ?? '');
                     $uid  = (string) ($last['from']['id'] ?? '');
                     $ts   = strtotime((string) ($last['created_time'] ?? ''));
-                    if ('' === $mid || isset($done[$mid]) || $uid === $pid || '' === $uid || !$ts || $ts < $msince || time() - $ts > 82800 || $sent >= $max) {
+                    if ('' === $mid || isset($done[$mid]) || isset($mtry[$mid]) || $uid === $pid || '' === $uid || !$ts || $ts < $msince || time() - $ts > 82800 || $sent >= $max) {
                         continue;   // last message is the Page's (staff / Meta preset) or already handled: stay silent
                     }
                     $msg = trim((string) ($last['message'] ?? ''));
@@ -1360,6 +1366,8 @@ function sb_fbai_auto_run($force_page = '', $all = false) {   // $all: manual bu
                         continue;
                     }
                     $name    = (string) ($last['from']['name'] ?? '');
+                    $mtry[$mid] = time();   // asked the AI once for this message; a failed send or a draft is never asked again
+                    update_option('sb_fbai_m_try', $mtry, false);
                     $comment = false;
                     foreach ((array) ($v['messages']['data'] ?? array()) as $mm) {
                         if (preg_match('/created this chat because|commented on|কমেন্ট/iu', (string) ($mm['message'] ?? '')) && (string) ($mm['from']['id'] ?? '') !== $uid) {
